@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scBrainAge"
+version = "0.2.0"
+description = "Cell-type-specific brain age prediction from single-cell RNA-seq data."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+  { name = "JIAN MIAO" },
+]
+dependencies = [
+  "anndata>=0.11,<0.13",
+  "celltypist>=1.7,<2",
+  "edgepython==0.2.6",
+  "numpy>=2,<3",
+  "pandas>=2.2,<3",
+  "scanpy>=1.11,<2",
+  "scikit-learn==1.7.2",
+  "scipy>=1.13,<2",
+]
+
+[project.scripts]
+scbrainage = "scbrainage.cli:main"
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.2",
+  "pytest>=8",
+  "ruff>=0.6",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

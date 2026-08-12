@@ -1,0 +1,6 @@
+source_label,target_label
+Astro,Astrocyte
+ExcNeuron,Excitatory_neuron
+InhNeuron,Inhibitory_neuron
+Microglia,Microglia_macrophage
+Oligo,Oligodendrocyte
