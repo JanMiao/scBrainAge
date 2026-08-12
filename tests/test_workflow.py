@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 from sklearn.linear_model import LinearRegression
 
-from scbrainage.annotation import choose_celltypist_gene_names
+from scbrainage.annotation import _prediction_series, choose_celltypist_gene_names
 from scbrainage.cli import main
 from scbrainage.constants import CANONICAL_CELL_TYPES
 from scbrainage.pipeline import run_pipeline
@@ -116,6 +116,20 @@ def test_celltypist_gene_choice_prefers_overlap() -> None:
     assert names.tolist() == ["G1", "G2"]
     assert source == "var['gene_name']"
     assert overlap == 2
+
+
+def test_celltypist_labels_can_be_written_without_nullable_string_opt_in(
+    tmp_path: Path,
+) -> None:
+    labels = _prediction_series(
+        pd.Series(["Astrocyte", "Endothelial"]), pd.Index(["c1", "c2"])
+    )
+    adata = ad.AnnData(
+        X=np.ones((2, 1)),
+        obs=pd.DataFrame(index=["c1", "c2"]),
+    )
+    adata.obs["celltypist_label"] = pd.Categorical(labels.astype(object))
+    adata.write_h5ad(tmp_path / "labels.h5ad")
 
 
 def test_end_to_end_existing_annotations(tmp_path: Path) -> None:

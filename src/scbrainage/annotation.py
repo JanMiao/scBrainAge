@@ -150,7 +150,9 @@ def annotate_adata(
     scores = pd.concat(score_parts).reindex(result_adata.obs_names)
     canonical = labels.where(labels.isin(CANONICAL_CELL_TYPES), OTHERS_LABEL)
 
-    result_adata.obs["celltypist_label"] = pd.Categorical(labels)
+    # Avoid pandas StringDtype-backed categorical categories, which AnnData
+    # refuses to write unless its experimental nullable-string flag is enabled.
+    result_adata.obs["celltypist_label"] = pd.Categorical(labels.astype(object))
     result_adata.obs["celltypist_score"] = scores.astype(float)
     result_adata.obs[output_column] = pd.Categorical(
         canonical, categories=[*CANONICAL_CELL_TYPES, OTHERS_LABEL]
