@@ -2,7 +2,13 @@
 
 `scBrainAge` is a command-line tool for cell-type-specific brain-age
 prediction from raw-count scRNA-seq or snRNA-seq data stored in AnnData
-(`.h5ad`). It provides a reproducible five-command workflow:
+(`.h5ad`).
+
+<p align="center">
+  <img src="docs/images/workfolw.png" alt="scBrainAge workflow: cell-type annotation, pseudobulk generation, optional batch correction, and cell-type-specific brain-age prediction" width="100%">
+</p>
+
+It provides a reproducible five-command workflow:
 
 ```text
 raw-count h5ad
