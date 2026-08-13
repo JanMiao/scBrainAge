@@ -172,17 +172,23 @@ scbrainage annotate INPUT -o OUTPUT
     [--chunk-size INTEGER]
 ```
 
-Exactly one of `--celltypist-model` and `--cell-type-column` is required.
+Required arguments:
 
-| Argument | Required | Default | Description |
-|---|---:|---|---|
-| `INPUT` | Yes | — | Raw-count cell-level h5ad |
-| `-o, --output` | Yes | — | Annotated h5ad |
-| `--celltypist-model` | Conditional | — | CellTypist model; cannot be used with `--cell-type-column` |
-| `--cell-type-column` | Conditional | — | Existing annotation column in `adata.obs`; cannot be used with `--celltypist-model` |
-| `--mapping` | No | None | CSV/TSV with `source_label,target_label`; valid only with an existing annotation |
-| `--celltypist-gene-column` | No | Auto-detect | `adata.var` column containing CellTypist gene identifiers |
-| `--chunk-size` | No | `100000` | Maximum number of cells per CellTypist chunk |
+- `INPUT`: Raw-count cell-level h5ad.
+- `-o, --output`: Annotated h5ad to create.
+- `--celltypist-model`: CellTypist model. Exactly one of this option and
+  `--cell-type-column` is required.
+- `--cell-type-column`: Existing annotation column in `adata.obs`. Exactly one
+  of this option and `--celltypist-model` is required.
+
+Optional arguments:
+
+- `--mapping`: CSV/TSV with `source_label,target_label`. This option is valid
+  only with `--cell-type-column` (default: `None`).
+- `--celltypist-gene-column`: `adata.var` column containing CellTypist gene
+  identifiers (default: auto-detect).
+- `--chunk-size`: Maximum number of cells per CellTypist chunk
+  (default: `100000`).
 
 If `--celltypist-gene-column` is omitted, the program selects the identifier
 set with the largest model overlap from `var_names`, `gene_name`,
@@ -224,18 +230,27 @@ scbrainage pseudobulk INPUT -o OUTPUT --age-model MODEL
     [--missing-genes-output FILE]
 ```
 
-| Argument | Required | Default | Description |
-|---|---:|---|---|
-| `INPUT` | Yes | — | Annotated raw-count cell-level h5ad |
-| `-o, --output` | Yes | — | Pseudobulk h5ad |
-| `--age-model` | Yes | — | Lifespan clock model; its `gene_name` entry defines feature order |
-| `--sample-column` | No | `SampleID` | Sample identifier in `adata.obs` |
-| `--cell-type-column` | No | `scbrainage_cell_type` | Column containing canonical labels |
-| `--gene-column` | No | None | Gene identifier column in `adata.var`; otherwise use `var_names` |
-| `--min-cells` | No | `0` | Minimum cells per sample-by-cell-type profile |
-| `--age-column` | No | None | Numeric chronological-age column copied to pseudobulk `obs` |
-| `--metadata-columns` | No | Empty | Additional sample-level columns copied to pseudobulk `obs` |
-| `--missing-genes-output` | No | `<OUTPUT_STEM>.missing_genes.csv` | Missing model-gene report |
+Required arguments:
+
+- `INPUT`: Annotated raw-count cell-level h5ad.
+- `-o, --output`: Pseudobulk h5ad to create.
+- `--age-model`: Lifespan clock model. Its `gene_name` entry defines the
+  feature order.
+
+Optional arguments:
+
+- `--sample-column`: Sample identifier in `adata.obs` (default: `SampleID`).
+- `--cell-type-column`: Column containing canonical labels
+  (default: `scbrainage_cell_type`).
+- `--gene-column`: Gene identifier column in `adata.var`; `var_names` is used
+  when this option is omitted (default: `None`).
+- `--min-cells`: Minimum cells per sample-by-cell-type profile (default: `0`).
+- `--age-column`: Numeric chronological-age column copied to pseudobulk `obs`
+  (default: `None`).
+- `--metadata-columns`: Additional sample-level columns copied to pseudobulk
+  `obs` (default: empty).
+- `--missing-genes-output`: Missing model-gene report
+  (default: `<OUTPUT_STEM>.missing_genes.csv`).
 
 Profiles with fewer than `--min-cells` cells are skipped. Sample-level metadata
 must contain one consistent value per sample. Duplicate gene identifiers use
@@ -271,19 +286,32 @@ scbrainage correct-batch INPUT -o OUTPUT --reference REFERENCE
     [--summary-output FILE]
 ```
 
-| Argument | Required | Default | Description |
-|---|---:|---|---|
-| `INPUT` | Yes | — | Pseudobulk logCPM h5ad |
-| `-o, --output` | Yes | — | Corrected pseudobulk h5ad |
-| `--reference` | Yes | — | Combined training-reference pickle |
-| `--cell-type-column` | No | `cell_type` | Canonical cell-type column in pseudobulk `obs` |
-| `--median-subset-column` | No | None | Boolean sample-level column selecting profiles used to calculate the test median and age range; normally `True` for control/normal samples and `False` for case/disease samples |
-| `--region-column` | No | None | Test brain-region column; if omitted, use `Frontal` |
-| `--region-mapping` | No | None | CSV/TSV with `source_region,target_region` |
-| `--age-column` | No | None | Numeric age column used to match the training age range |
-| `--min-reference-samples` | No | `20` | Minimum matched training profiles |
-| `--offsets-output` | No | `<OUTPUT_STEM>.batch_offsets.csv` | Gene-level offsets |
-| `--summary-output` | No | `<OUTPUT_STEM>.batch_correction_summary.csv` | Matching and fallback summary |
+Required arguments:
+
+- `INPUT`: Pseudobulk logCPM h5ad.
+- `-o, --output`: Corrected pseudobulk h5ad to create.
+- `--reference`: Combined training-reference pickle.
+
+Optional arguments:
+
+- `--cell-type-column`: Canonical cell-type column in pseudobulk `obs`
+  (default: `cell_type`).
+- `--median-subset-column`: Boolean sample-level column selecting the profiles
+  used to calculate the test median and age range. Normally use `True` for
+  control/normal samples and `False` for case/disease samples (default: `None`,
+  which uses all samples).
+- `--region-column`: Test brain-region column (default: `None`, which uses
+  `Frontal`).
+- `--region-mapping`: CSV/TSV with `source_region,target_region`
+  (default: `None`).
+- `--age-column`: Numeric age column used to match the training age range
+  (default: `None`, which uses all training ages).
+- `--min-reference-samples`: Minimum number of matched training profiles
+  (default: `20`).
+- `--offsets-output`: Gene-level offset table
+  (default: `<OUTPUT_STEM>.batch_offsets.csv`).
+- `--summary-output`: Matching and fallback summary
+  (default: `<OUTPUT_STEM>.batch_correction_summary.csv`).
 
 The correction is calculated separately for each test region, cell type, and
 gene:
@@ -354,17 +382,24 @@ scbrainage predict INPUT -o OUTPUT
     [--missing-genes-output FILE]
 ```
 
-| Argument | Required | Default | Description |
-|---|---:|---|---|
-| `INPUT` | Yes | — | Corrected or uncorrected pseudobulk h5ad |
-| `-o, --output` | Yes | — | Prediction CSV |
-| `--age-model` | Yes | — | Lifespan clock model |
-| `--loess-model` | Yes | — | LOESS calibration model |
-| `--sample-column` | No | Pseudobulk provenance, otherwise `SampleID` | Sample identifier column |
-| `--cell-type-column` | No | `cell_type` | Cell-type column |
-| `--age-column` | No | None | Chronological age; enables calibrated values and metrics |
-| `--metrics-output` | No | `<OUTPUT_STEM>.metrics.csv` with age; otherwise no file | Per-cell-type metrics CSV |
-| `--missing-genes-output` | No | `<OUTPUT_STEM>.missing_genes.csv` | Missing model-gene report |
+Required arguments:
+
+- `INPUT`: Corrected or uncorrected pseudobulk h5ad.
+- `-o, --output`: Prediction CSV to create.
+- `--age-model`: Lifespan clock model.
+- `--loess-model`: LOESS calibration model.
+
+Optional arguments:
+
+- `--sample-column`: Sample identifier column (default: value recorded in
+  pseudobulk provenance, otherwise `SampleID`).
+- `--cell-type-column`: Cell-type column (default: `cell_type`).
+- `--age-column`: Chronological-age column; enables calibrated values and
+  metrics (default: `None`).
+- `--metrics-output`: Per-cell-type metrics CSV (default:
+  `<OUTPUT_STEM>.metrics.csv` when age is supplied; otherwise no file).
+- `--missing-genes-output`: Missing model-gene report
+  (default: `<OUTPUT_STEM>.missing_genes.csv`).
 
 Without chronological age, the output contains sample ID, `cell_type`,
 `Age_pred`, and `n_cells` when available. With `--age-column`, it also contains:
@@ -414,26 +449,40 @@ scbrainage run INPUT --output-dir DIRECTORY
     [--min-reference-samples INTEGER]
 ```
 
-| Argument | Required | Default | Description |
-|---|---:|---|---|
-| `INPUT` | Yes | — | Raw-count cell-level h5ad |
-| `--output-dir` | Yes | — | Output directory |
-| `--celltypist-model` | Conditional | — | CellTypist model; cannot be used with `--cell-type-column` |
-| `--cell-type-column` | Conditional | — | Existing annotation; cannot be used with `--celltypist-model` |
-| `--mapping` | No | None | Cell-type mapping CSV/TSV |
-| `--celltypist-gene-column` | No | Auto-detect | Gene identifier column used by CellTypist |
-| `--chunk-size` | No | `100000` | Maximum cells per CellTypist chunk |
-| `--age-model` | Yes | — | Lifespan clock model |
-| `--loess-model` | Yes | — | LOESS calibration model |
-| `--sample-column` | No | `SampleID` | Sample identifier in cell-level `obs` |
-| `--gene-column` | No | None | Gene identifier column; otherwise use `var_names` |
-| `--min-cells` | No | `0` | Minimum cells per sample-by-cell-type profile |
-| `--age-column` | No | None | Chronological age; also used for reference matching during correction |
-| `--batch-reference` | No | None | Training reference; supplying it enables batch correction |
-| `--median-subset-column` | No | None | Boolean sample-level column used for correction medians; normally `True` for control/normal and `False` for case/disease samples |
-| `--region-column` | No | None | Brain-region column; correction defaults to `Frontal` |
-| `--region-mapping` | No | None | Brain-region mapping CSV/TSV |
-| `--min-reference-samples` | No | `20` | Minimum matched training profiles |
+Required arguments:
+
+- `INPUT`: Raw-count cell-level h5ad.
+- `--output-dir`: Directory for all workflow outputs.
+- `--age-model`: Lifespan clock model.
+- `--loess-model`: LOESS calibration model.
+- `--celltypist-model`: CellTypist model. Exactly one of this option and
+  `--cell-type-column` is required.
+- `--cell-type-column`: Existing annotation column. Exactly one of this option
+  and `--celltypist-model` is required.
+
+Optional arguments:
+
+- `--mapping`: Cell-type mapping CSV/TSV (default: `None`).
+- `--celltypist-gene-column`: Gene identifier column used by CellTypist
+  (default: auto-detect).
+- `--chunk-size`: Maximum cells per CellTypist chunk (default: `100000`).
+- `--sample-column`: Sample identifier in cell-level `obs`
+  (default: `SampleID`).
+- `--gene-column`: Gene identifier column; `var_names` is used when this option
+  is omitted (default: `None`).
+- `--min-cells`: Minimum cells per sample-by-cell-type profile (default: `0`).
+- `--age-column`: Chronological age; also used for reference matching during
+  correction (default: `None`).
+- `--batch-reference`: Training reference; supplying it enables batch
+  correction (default: `None`).
+- `--median-subset-column`: Boolean sample-level column used for correction
+  medians. Normally use `True` for control/normal samples and `False` for
+  case/disease samples (default: `None`, which uses all samples).
+- `--region-column`: Brain-region column (default: `None`; correction uses
+  `Frontal`).
+- `--region-mapping`: Brain-region mapping CSV/TSV (default: `None`).
+- `--min-reference-samples`: Minimum number of matched training profiles
+  (default: `20`).
 
 `--median-subset-column`, `--region-column`, and `--region-mapping` require
 `--batch-reference`.
