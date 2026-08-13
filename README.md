@@ -1,79 +1,32 @@
 # scBrainAge
 
-`scBrainAge` is a command-line tool for cell-type-specific brain-age
-prediction from raw-count scRNA-seq or snRNA-seq data stored in AnnData
-(`.h5ad`).
+`scBrainAge` predicts cell-type-specific brain age from raw-count scRNA-seq or
+snRNA-seq data. It accepts an AnnData (`.h5ad`) file, assigns six major brain
+cell types, builds pseudobulk profiles, and applies six lifespan transcriptomic
+clocks.
 
 <p align="center">
-  <img src="docs/images/workfolw.png" alt="scBrainAge workflow: cell-type annotation, pseudobulk generation, optional batch correction, and cell-type-specific brain-age prediction" width="100%">
+  <img src="docs/images/workflow.png" alt="scBrainAge workflow" width="100%">
 </p>
 
-It provides a reproducible five-command workflow:
+## Key features
 
-```text
-raw-count h5ad
-    |
-    +-- annotate --------> cell-level canonical brain-cell labels
-    |
-    +-- pseudobulk ------> sample × cell-type TMM logCPM
-    |
-    +-- correct-batch ---> optional reference-median batch correction
-    |
-    +-- predict ---------> cell-type-specific age estimates and metrics
+- Cell-type annotation with CellTypist or user-provided labels
+- Six brain cell types: astrocytes, excitatory neurons, inhibitory neurons,
+  microglia/macrophages, OPCs, and oligodendrocytes
+- Raw-count aggregation by sample and cell type
+- TMM logCPM normalization
+- Optional median-based batch correction matched by brain region and age
+- Cell-type-specific age estimates, LOESS-calibrated age acceleration, and
+  performance metrics
+- Annotated h5ad, pseudobulk h5ad, prediction CSV, and audit files
 
-run executes the complete workflow in one command.
-```
-
-> **Project status:** scBrainAge is under active development and is not yet
-> published on PyPI. Model pickle files are not stored in this repository.
-> Users must supply trusted model paths.
-
-## Contents
-
-- [Features](#features)
-- [Installation](#installation)
-- [Required model files](#required-model-files)
-- [Input data contract](#input-data-contract)
-- [Quick start](#quick-start)
-- [Canonical cell types](#canonical-cell-types)
-- [Command reference](#command-reference)
-  - [annotate](#scbrainage-annotate)
-  - [pseudobulk](#scbrainage-pseudobulk)
-  - [correct-batch](#scbrainage-correct-batch)
-  - [predict](#scbrainage-predict)
-  - [run](#scbrainage-run)
-- [Mapping-file formats](#mapping-file-formats)
-- [Batch-correction reference and brain regions](#batch-correction-reference-and-brain-regions)
-- [Output reference](#output-reference)
-- [Common errors and warnings](#common-errors-and-warnings)
-- [Development and testing](#development-and-testing)
-- [Related software](#related-software)
-
-## Features
-
-- Accepts raw-count scRNA-seq and snRNA-seq AnnData files.
-- Runs CellTypist or validates a user-provided cell-type annotation.
-- Collapses predictions into six modeled brain-cell types plus `Others`.
-- Aggregates raw counts by sample and cell type.
-- Aligns genes to the lifespan-clock feature order and fills missing genes
-  with zero.
-- Calculates TMM-normalized logCPM with edgepython.
-- Optionally corrects a new cohort using matched training-reference medians.
-- Predicts age with six cell-type-specific lifespan clocks.
-- Optionally reports Pearson R, R2, MAE, and RMSE when chronological age is
-  available.
-- Preserves auditable metadata, raw pseudobulk counts, uncorrected logCPM, and
-  batch offsets.
+> scBrainAge is under development and is not yet available from PyPI. Model
+> files are not distributed in this repository.
 
 ## Installation
 
-### Requirements
-
-- Python 3.10 or newer
-- Linux is currently the tested platform
-- Enough memory to load the input AnnData and the supplied model files
-
-Clone and install the current development version:
+Python 3.10 or newer is required. Linux is the currently tested platform.
 
 ```bash
 git clone https://github.com/JanMiao/scBrainAge.git
@@ -81,14 +34,14 @@ cd scBrainAge
 python -m pip install .
 ```
 
-Install an editable development environment:
+For development:
 
 ```bash
 python -m pip install -e ".[dev]"
-pytest
+pytest -q
 ```
 
-Verify the installation:
+Check the installation with:
 
 ```bash
 scbrainage --version
@@ -98,54 +51,21 @@ scbrainage COMMAND --help
 
 ## Required model files
 
-The repository deliberately excludes all `.pkl` files. Depending on the
-commands used, provide the following trusted files:
+Model files must be supplied on the command line.
 
-| Logical name | CLI option | Required by | Purpose |
-|---|---|---|---|
-| CellTypist model | `--celltypist-model` | `annotate` or `run` when CellTypist is used | Cell-level type classification |
-| Lifespan age model | `--age-model` | `pseudobulk`, `predict`, `run` | Defines ordered clock genes and six prediction models |
-| LOESS calibration | `--loess-model` | `predict`, `run` | Expected age-difference calibration |
-| Training reference | `--reference` or `--batch-reference` | Optional batch correction | Training logCPM plus sample metadata |
+| File | Option | Used by |
+|---|---|---|
+| CellTypist model | `--celltypist-model` | `annotate`, `run` |
+| Lifespan clock model | `--age-model` | `pseudobulk`, `predict`, `run` |
+| LOESS calibration | `--loess-model` | `predict`, `run` |
+| Training reference | `--reference` or `--batch-reference` | Optional batch correction |
 
-Pickle deserialization can execute arbitrary code. Only load model files from
-a trusted source.
-
-## Input data contract
-
-### Raw cell-level h5ad
-
-The `annotate`, `pseudobulk`, and `run` workflows expect:
-
-- A readable `.h5ad` file.
-- A cell-by-gene matrix in `adata.X`.
-- `adata.X` must contain finite, non-negative, integer-valued raw counts.
-  Data in `adata.raw` or another layer is not used as a substitute.
-- A nonmissing sample identifier column in `adata.obs`. Its default name
-  is `SampleID`.
-- Gene identifiers in `adata.var_names` by default, or in a selected
-  `adata.var` column.
-- Any sample-level age, region, or median-subset value must be consistent
-  across every cell belonging to the same sample.
-
-CellTypist normalization is performed on temporary chunks. The annotated
-output retains the original raw counts in `adata.X`.
-
-### Pseudobulk h5ad
-
-The `correct-batch` and `predict` commands expect one row per
-sample-by-cell-type profile:
-
-- `X` contains logCPM.
-- `obs` contains a sample identifier and canonical cell type.
-- `var_names` contains gene identifiers.
-- A scBrainAge-generated pseudobulk file additionally contains summed counts
-  in `layers["counts"]` and provenance in
-  `uns["scbrainage_pseudobulk"]`.
+All `.pkl` files are excluded from this repository. Pickle files can execute
+code when loaded; use models only from a trusted source.
 
 ## Quick start
 
-### One-command workflow using an existing annotation
+### Use an existing cell-type annotation
 
 ```bash
 scbrainage run input.h5ad \
@@ -160,7 +80,7 @@ scbrainage run input.h5ad \
   --age-column Age
 ```
 
-### One-command workflow using CellTypist and batch correction
+### Run CellTypist and batch correction
 
 ```bash
 scbrainage run input.h5ad \
@@ -179,12 +99,46 @@ scbrainage run input.h5ad \
   --min-reference-samples 20
 ```
 
-Batch correction is optional. Without `--batch-reference`, `run`
-predicts directly from the uncorrected pseudobulk logCPM.
+Batch correction is optional. If `--batch-reference` is omitted, `run`
+predicts from the uncorrected pseudobulk logCPM.
 
-## Canonical cell types
+In this example, `UseForMedian` is a Boolean sample-level column. Set it to
+`True` for control or normal samples used to estimate the test-data median and
+to `False` for case or disease samples that should not contribute to that
+estimate.
 
-The six modeled cell types are spelled exactly as follows:
+## Input data
+
+### Cell-level h5ad
+
+The `annotate`, `pseudobulk`, and `run` commands require:
+
+- raw read or UMI counts in `adata.X`;
+- cells in rows and genes in columns;
+- finite, non-negative, integer-valued counts;
+- a nonmissing sample identifier in `adata.obs` (default: `SampleID`);
+- gene identifiers in `adata.var_names`, or in the column selected with
+  `--gene-column`.
+
+Age, region, and other sample metadata must be consistent among cells from the
+same sample.
+
+When CellTypist is used, scBrainAge makes a temporary copy of each cell chunk,
+normalizes it to 10,000 counts per cell, and applies `log1p`. This is required
+by the CellTypist AnnData interface. The temporary matrix is discarded after
+annotation; the original raw counts remain in `adata.X` and are used for
+pseudobulk aggregation.
+
+### Pseudobulk h5ad
+
+The `correct-batch` and `predict` commands take one row per sample-by-cell-type
+profile. `X` contains logCPM, `obs` contains sample and cell-type labels, and
+`var_names` contains gene identifiers. Files produced by scBrainAge also store
+summed counts in `layers["counts"]`.
+
+## Cell types
+
+The clock models use these exact labels:
 
 - `Astrocyte`
 - `Excitatory_neuron`
@@ -193,27 +147,22 @@ The six modeled cell types are spelled exactly as follows:
 - `OPC`
 - `Oligodendrocyte`
 
-The seventh annotation category is `Others`. Profiles labeled
-`Others` are retained in the annotated cell-level h5ad but excluded from
-pseudobulk clock prediction.
+All other CellTypist labels are assigned to `Others`. These cells remain in the
+annotated h5ad but are not used for clock prediction.
 
-## Command reference
+## Usage
 
-General syntax:
+scBrainAge has five subcommands:
 
 ```text
-scbrainage [--version] COMMAND [OPTIONS]
+scbrainage annotate       Annotate cells or validate existing labels
+scbrainage pseudobulk     Aggregate raw counts and calculate TMM logCPM
+scbrainage correct-batch  Apply optional reference-median correction
+scbrainage predict        Predict cell-type-specific brain age
+scbrainage run            Run the complete workflow
 ```
 
-| Global argument | Required | Default | Meaning |
-|---|---:|---|---|
-| `--version` | No | — | Print the installed scBrainAge version and exit. |
-| `-h, --help` | No | — | Show top-level or subcommand help and exit. |
-
-### `scbrainage annotate`
-
-Assign canonical cell types using CellTypist, or validate and map an existing
-annotation column.
+### 1. `annotate`
 
 ```text
 scbrainage annotate INPUT -o OUTPUT
@@ -223,61 +172,46 @@ scbrainage annotate INPUT -o OUTPUT
     [--chunk-size INTEGER]
 ```
 
-Exactly one annotation source is required:
-`--celltypist-model` or `--cell-type-column`.
+Exactly one of `--celltypist-model` and `--cell-type-column` is required.
 
-| Argument | Type | Required | Default | Meaning |
-|---|---|---:|---|---|
-| `INPUT` | path | Yes | — | Raw-count cell-level h5ad. |
-| `-o, --output` | path | Yes | — | Annotated h5ad to create. |
-| `--celltypist-model` | path | Conditional | — | Trusted CellTypist model pickle. Mutually exclusive with `--cell-type-column`. |
-| `--cell-type-column` | string | Conditional | — | Existing `adata.obs` column containing cell-type labels. Mutually exclusive with `--celltypist-model`. |
-| `--mapping` | path | No | None | CSV/TSV mapping with `source_label,target_label`. Valid only with `--cell-type-column`. |
-| `--celltypist-gene-column` | string | No | Auto-detect | `adata.var` column used as CellTypist gene identifiers in CellTypist mode. If omitted, scBrainAge chooses the candidate with greatest model overlap from `var_names`, `gene_name`, `feature_name`, `gene_symbols`, `gene_symbol`, and `symbol`. |
-| `--chunk-size` | integer | No | `100000` | Maximum cells processed in each CellTypist chunk. Must be positive. |
+| Argument | Required | Default | Description |
+|---|---:|---|---|
+| `INPUT` | Yes | — | Raw-count cell-level h5ad |
+| `-o, --output` | Yes | — | Annotated h5ad |
+| `--celltypist-model` | Conditional | — | CellTypist model; cannot be used with `--cell-type-column` |
+| `--cell-type-column` | Conditional | — | Existing annotation column in `adata.obs`; cannot be used with `--celltypist-model` |
+| `--mapping` | No | None | CSV/TSV with `source_label,target_label`; valid only with an existing annotation |
+| `--celltypist-gene-column` | No | Auto-detect | `adata.var` column containing CellTypist gene identifiers |
+| `--chunk-size` | No | `100000` | Maximum number of cells per CellTypist chunk |
 
-CellTypist is run with `majority_voting=False`. Each chunk is normalized
-to 10,000 counts per cell and log1p transformed before annotation. CellTypist
-labels outside the six canonical types are assigned to `Others`.
+If `--celltypist-gene-column` is omitted, the program selects the identifier
+set with the largest model overlap from `var_names`, `gene_name`,
+`feature_name`, `gene_symbols`, `gene_symbol`, and `symbol`.
 
-When an existing annotation is used:
+CellTypist runs with `majority_voting=False`. With an existing annotation,
+labels must already match the six names above or `Others`. If a mapping file is
+provided, mapped labels are used and all unmapped or missing labels become
+`Others`.
 
-- Without `--mapping`, every label must already match a canonical label
-  or `Others`. Unknown labels cause an error showing values and counts.
-- With `--mapping`, explicit mappings are applied first and all remaining
-  unknown or missing labels become `Others`.
-
-Example using CellTypist:
+Examples:
 
 ```bash
 scbrainage annotate input.h5ad \
   --celltypist-model /path/to/celltypist_model.pkl \
-  --chunk-size 100000 \
   --output annotated.h5ad
-```
 
-Example using an existing annotation:
-
-```bash
 scbrainage annotate input.h5ad \
   --cell-type-column author_cell_type \
   --mapping examples/label_mapping.csv \
   --output annotated.h5ad
 ```
 
-Output additions:
+The output contains canonical labels in `obs["scbrainage_cell_type"]`.
+CellTypist runs also add `obs["celltypist_label"]`,
+`obs["celltypist_score"]`, and annotation provenance in
+`uns["scbrainage_annotation"]`.
 
-| Location | Meaning |
-|---|---|
-| `obs["scbrainage_cell_type"]` | Canonical six-class label or `Others`. |
-| `obs["celltypist_label"]` | Original CellTypist label; present only in CellTypist mode. |
-| `obs["celltypist_score"]` | Maximum CellTypist probability; present only in CellTypist mode. |
-| `uns["scbrainage_annotation"]` | Annotation method, source/model, gene source, and mapping provenance. |
-
-### `scbrainage pseudobulk`
-
-Aggregate raw counts by sample and canonical cell type, align to model genes,
-then calculate TMM logCPM separately for each cell type.
+### 2. `pseudobulk`
 
 ```text
 scbrainage pseudobulk INPUT -o OUTPUT --age-model MODEL
@@ -290,46 +224,32 @@ scbrainage pseudobulk INPUT -o OUTPUT --age-model MODEL
     [--missing-genes-output FILE]
 ```
 
-| Argument | Type | Required | Default | Meaning |
-|---|---|---:|---|---|
-| `INPUT` | path | Yes | — | Annotated raw-count cell-level h5ad. |
-| `-o, --output` | path | Yes | — | Pseudobulk h5ad to create. |
-| `--age-model` | path | Yes | — | Trusted lifespan-clock pickle. Its `gene_name` entry defines feature order. |
-| `--sample-column` | string | No | `SampleID` | `adata.obs` column defining biological samples. Values must be nonmissing. |
-| `--cell-type-column` | string | No | `scbrainage_cell_type` | `adata.obs` column containing canonical labels. |
-| `--gene-column` | string | No | None | `adata.var` column containing gene identifiers. If omitted, use `adata.var_names`. |
-| `--min-cells` | integer | No | `0` | Minimum cells required to retain a sample-by-cell-type profile. A profile is skipped when `n_cells < min_cells`. Must be non-negative. |
-| `--age-column` | string | No | None | Numeric sample-level chronological-age column copied from cell-level `obs` into pseudobulk `obs`. |
-| `--metadata-columns` | strings | No | Empty | Additional sample-level `obs` columns copied into pseudobulk `obs`. Provide column names separated by spaces. |
-| `--missing-genes-output` | path | No | `<OUTPUT_STEM>.missing_genes.csv` | CSV listing model genes absent from the input. |
+| Argument | Required | Default | Description |
+|---|---:|---|---|
+| `INPUT` | Yes | — | Annotated raw-count cell-level h5ad |
+| `-o, --output` | Yes | — | Pseudobulk h5ad |
+| `--age-model` | Yes | — | Lifespan clock model; its `gene_name` entry defines feature order |
+| `--sample-column` | No | `SampleID` | Sample identifier in `adata.obs` |
+| `--cell-type-column` | No | `scbrainage_cell_type` | Column containing canonical labels |
+| `--gene-column` | No | None | Gene identifier column in `adata.var`; otherwise use `var_names` |
+| `--min-cells` | No | `0` | Minimum cells per sample-by-cell-type profile |
+| `--age-column` | No | None | Numeric chronological-age column copied to pseudobulk `obs` |
+| `--metadata-columns` | No | Empty | Additional sample-level columns copied to pseudobulk `obs` |
+| `--missing-genes-output` | No | `<OUTPUT_STEM>.missing_genes.csv` | Missing model-gene report |
 
-Each column supplied through `--metadata-columns` must have exactly one
-consistent value per sample. Conflicting values, or a mixture of missing and
-nonmissing values within the same sample, cause an error. The age column may
-contain missing cells, but all observed ages within a sample must agree.
+Profiles with fewer than `--min-cells` cells are skipped. Sample-level metadata
+must contain one consistent value per sample. Duplicate gene identifiers use
+their first occurrence. Missing model genes are filled with zero and reported;
+genes outside the model are dropped.
 
-Gene behavior:
-
-- Model genes are ordered exactly as in the lifespan model.
-- The first occurrence is used when input gene identifiers are duplicated.
-- Missing model genes are filled with zero in summed counts.
-- Genes not used by the model are omitted from the pseudobulk result.
-- A zero-total profile after model-gene alignment causes an error.
-
-Normalization:
-
-1. Sum raw counts per sample and canonical cell type.
-2. Calculate TMM normalization factors separately within each cell type.
-3. Calculate logCPM with `log=True` and `prior_count=3` using
-   edgepython 0.2.6.
-
-Example:
+For each cell type, scBrainAge sums raw counts by sample, calculates TMM
+normalization factors, and calculates logCPM with `prior_count=3` using
+edgepython 0.2.6.
 
 ```bash
 scbrainage pseudobulk annotated.h5ad \
   --age-model /path/to/EN_logCPM.pkl \
   --sample-column SampleID \
-  --cell-type-column scbrainage_cell_type \
   --gene-column gene_name \
   --min-cells 30 \
   --age-column Age \
@@ -337,10 +257,7 @@ scbrainage pseudobulk annotated.h5ad \
   --output pseudobulk.h5ad
 ```
 
-### `scbrainage correct-batch`
-
-Optionally correct a new cohort before prediction using gene-wise median
-differences between test and training logCPM.
+### 3. `correct-batch`
 
 ```text
 scbrainage correct-batch INPUT -o OUTPUT --reference REFERENCE
@@ -354,49 +271,64 @@ scbrainage correct-batch INPUT -o OUTPUT --reference REFERENCE
     [--summary-output FILE]
 ```
 
-| Argument | Type | Required | Default | Meaning |
-|---|---|---:|---|---|
-| `INPUT` | path | Yes | — | Pseudobulk logCPM h5ad. |
-| `-o, --output` | path | Yes | — | Corrected pseudobulk h5ad to create. |
-| `--reference` | path | Yes | — | Trusted combined training-reference pickle containing logCPM, sample IDs, genes, age, and brain region. |
-| `--cell-type-column` | string | No | `cell_type` | Pseudobulk `obs` column containing canonical cell types. |
-| `--median-subset-column` | string | No | None | Boolean pseudobulk `obs` column. Only `True` profiles define the test median and test age range; the offset is applied to all profiles in the group. |
-| `--region-column` | string | No | None | Pseudobulk `obs` column containing test brain regions. If omitted, every profile uses `Frontal`. |
-| `--region-mapping` | path | No | None | CSV/TSV mapping with `source_region,target_region` columns. |
-| `--age-column` | string | No | None | Numeric pseudobulk `obs` age column. If supplied, reference ages are matched to the inclusive test minimum–maximum range. If omitted, all ages in the selected reference region are eligible. |
-| `--min-reference-samples` | integer | No | `20` | Minimum number of training profiles required for region and age matching. Must be at least 1. |
-| `--offsets-output` | path | No | `<OUTPUT_STEM>.batch_offsets.csv` | Gene-level offset table. |
-| `--summary-output` | path | No | `<OUTPUT_STEM>.batch_correction_summary.csv` | Group-level matching and fallback summary. |
+| Argument | Required | Default | Description |
+|---|---:|---|---|
+| `INPUT` | Yes | — | Pseudobulk logCPM h5ad |
+| `-o, --output` | Yes | — | Corrected pseudobulk h5ad |
+| `--reference` | Yes | — | Combined training-reference pickle |
+| `--cell-type-column` | No | `cell_type` | Canonical cell-type column in pseudobulk `obs` |
+| `--median-subset-column` | No | None | Boolean sample-level column selecting profiles used to calculate the test median and age range; normally `True` for control/normal samples and `False` for case/disease samples |
+| `--region-column` | No | None | Test brain-region column; if omitted, use `Frontal` |
+| `--region-mapping` | No | None | CSV/TSV with `source_region,target_region` |
+| `--age-column` | No | None | Numeric age column used to match the training age range |
+| `--min-reference-samples` | No | `20` | Minimum matched training profiles |
+| `--offsets-output` | No | `<OUTPUT_STEM>.batch_offsets.csv` | Gene-level offsets |
+| `--summary-output` | No | `<OUTPUT_STEM>.batch_correction_summary.csv` | Matching and fallback summary |
 
-For every test-region × cell-type × gene combination:
+The correction is calculated separately for each test region, cell type, and
+gene:
 
 ```text
-batch_offset = median(test reference subset logCPM)
-             - median(matched training logCPM)
-
-corrected_logCPM = original_test_logCPM - batch_offset
+offset = median(test logCPM) - median(matched training logCPM)
+corrected logCPM = original test logCPM - offset
 ```
 
-Reference-selection rules:
+If `--median-subset-column` is supplied, only samples marked with the Boolean
+value `True` contribute to the test median and test age range. In a typical
+case-control dataset, control or normal samples should be `True`, while case or
+disease samples should be `False`. This prevents disease-associated expression
+changes from being absorbed into the estimated batch offset. The offset is
+still applied to all samples, including those marked `False`, within the same
+region-by-cell-type group.
 
-1. If `--region-column` is absent, use `Frontal`.
-2. Apply an explicit region mapping when supplied.
-3. Unknown or missing test regions emit a warning, list supported regions,
-   recommend a mapping file, and fall back to `Frontal`.
-4. If the requested region has fewer than `--min-reference-samples`
-   profiles for a cell type, warn and use `Frontal`.
-5. If `--age-column` is supplied, select training ages within the
-   inclusive minimum–maximum age range of the test median subset.
-6. If the age-matched reference has fewer than the minimum, warn and use all
-   training profiles from the selected or fallback region.
-7. If a region-by-cell-type group has no `True` median-subset profile,
-   stop with an error.
+The program does not infer these values from a diagnosis or condition column;
+the user must provide the Boolean column explicitly. Every cell from the same
+sample must have the same value before pseudobulk aggregation. Only actual
+Boolean values are accepted; strings such as `yes/no` and numeric values such
+as `0/1` are rejected. If `--median-subset-column` is omitted, all samples are
+used to calculate the test median and age range. For a cohort containing both
+controls and cases, supplying this column is therefore recommended.
 
-The median-subset column must contain actual Boolean values `True` and
-`False` only; strings such as `yes/no` or `0/1` are rejected.
-Corrected logCPM values are not clipped and may be negative.
+Example metadata:
 
-Example:
+| SampleID | Condition | UseForMedian |
+|---|---|---:|
+| `Control_01` | Control | `True` |
+| `Control_02` | Normal | `True` |
+| `Case_01` | Disease | `False` |
+| `Case_02` | Case | `False` |
+
+Reference matching follows these rules:
+
+1. Use `Frontal` when no region column is supplied.
+2. Apply `--region-mapping` before matching.
+3. Warn and fall back to `Frontal` for an unknown or missing region.
+4. Fall back to `Frontal` when a region has fewer than the requested number of
+   training profiles for that cell type.
+5. If age is supplied, use training samples within the inclusive test age
+   range. If too few remain, use all ages from the selected region.
+
+Corrected values are not clipped and may be negative.
 
 ```bash
 scbrainage correct-batch pseudobulk.h5ad \
@@ -409,11 +341,7 @@ scbrainage correct-batch pseudobulk.h5ad \
   --output corrected.h5ad
 ```
 
-### `scbrainage predict`
-
-Apply the six lifespan clocks to pseudobulk logCPM. Batch correction is not
-required; `predict` works with either `pseudobulk.h5ad` or
-`corrected.h5ad`.
+### 4. `predict`
 
 ```text
 scbrainage predict INPUT -o OUTPUT
@@ -426,44 +354,32 @@ scbrainage predict INPUT -o OUTPUT
     [--missing-genes-output FILE]
 ```
 
-| Argument | Type | Required | Default | Meaning |
-|---|---|---:|---|---|
-| `INPUT` | path | Yes | — | Uncorrected or corrected pseudobulk logCPM h5ad. |
-| `-o, --output` | path | Yes | — | Prediction CSV to create. |
-| `--age-model` | path | Yes | — | Trusted lifespan-clock pickle containing six models and ordered genes. |
-| `--loess-model` | path | Yes | — | Trusted LOESS calibration pickle for the six cell types. |
-| `--sample-column` | string | No | From pseudobulk provenance; otherwise `SampleID` | Pseudobulk `obs` sample-ID column. |
-| `--cell-type-column` | string | No | `cell_type` | Pseudobulk `obs` cell-type column. |
-| `--age-column` | string | No | None | Numeric chronological-age column. Enables age differences, LOESS correction, and metrics. |
-| `--metrics-output` | path | No | `<OUTPUT_STEM>.metrics.csv` when age is supplied; otherwise no file | Combined per-cell-type metrics CSV. Requires `--age-column`. |
-| `--missing-genes-output` | path | No | `<OUTPUT_STEM>.missing_genes.csv` | CSV listing model genes absent from pseudobulk input. |
+| Argument | Required | Default | Description |
+|---|---:|---|---|
+| `INPUT` | Yes | — | Corrected or uncorrected pseudobulk h5ad |
+| `-o, --output` | Yes | — | Prediction CSV |
+| `--age-model` | Yes | — | Lifespan clock model |
+| `--loess-model` | Yes | — | LOESS calibration model |
+| `--sample-column` | No | Pseudobulk provenance, otherwise `SampleID` | Sample identifier column |
+| `--cell-type-column` | No | `cell_type` | Cell-type column |
+| `--age-column` | No | None | Chronological age; enables calibrated values and metrics |
+| `--metrics-output` | No | `<OUTPUT_STEM>.metrics.csv` with age; otherwise no file | Per-cell-type metrics CSV |
+| `--missing-genes-output` | No | `<OUTPUT_STEM>.missing_genes.csv` | Missing model-gene report |
 
-Missing model genes are filled with zero at prediction time and reported.
-Duplicate pseudobulk gene identifiers use the first occurrence.
+Without chronological age, the output contains sample ID, `cell_type`,
+`Age_pred`, and `n_cells` when available. With `--age-column`, it also contains:
 
-Without `--age-column`, the prediction table contains sample ID,
-`cell_type`, `Age_pred`, and `n_cells` when available.
-With chronological age, it additionally contains:
-
-| Column | Meaning |
+| Column | Description |
 |---|---|
-| User-selected age column | Observed chronological age. |
-| `AgeDiff` | `Age_pred - chronological_age`. |
-| `Expected_AgeDiff` | Expected age difference interpolated from the cell-type LOESS calibration. Values outside its age range use the nearest endpoint. |
-| `cAgeDiff` | `AgeDiff - Expected_AgeDiff`. |
-| `cAge` | `chronological_age + cAgeDiff`. |
+| User-selected age column | Chronological age |
+| `AgeDiff` | `Age_pred - chronological age` |
+| `Expected_AgeDiff` | Expected difference from the cell-type LOESS calibration |
+| `cAgeDiff` | `AgeDiff - Expected_AgeDiff` |
+| `cAge` | `chronological age + cAgeDiff` |
 
-Metrics are calculated separately for every observed canonical cell type:
-
-| Metric | Meaning |
-|---|---|
-| `n_samples` | Profiles with finite observed and predicted ages. |
-| `Pearson_R` | Pearson correlation; reported as missing if fewer than two valid profiles or either vector has zero variance. |
-| `R2` | Coefficient of determination; requires at least two valid profiles. |
-| `MAE` | Mean absolute error. |
-| `RMSE` | Root mean squared error. |
-
-Example:
+LOESS values outside the fitted age range use the nearest endpoint. Metrics
+are calculated separately for each cell type and include `n_samples`,
+`Pearson_R`, `R2`, `MAE`, and `RMSE`.
 
 ```bash
 scbrainage predict corrected.h5ad \
@@ -474,10 +390,10 @@ scbrainage predict corrected.h5ad \
   --output predictions.csv
 ```
 
-### `scbrainage run`
+### 5. `run`
 
-Run annotation, pseudobulk, optional batch correction, and prediction with
-deterministic output names.
+`run` combines annotation, pseudobulk generation, optional batch correction,
+and prediction.
 
 ```text
 scbrainage run INPUT --output-dir DIRECTORY
@@ -498,39 +414,33 @@ scbrainage run INPUT --output-dir DIRECTORY
     [--min-reference-samples INTEGER]
 ```
 
-Exactly one annotation source is required:
-`--celltypist-model` or `--cell-type-column`.
+| Argument | Required | Default | Description |
+|---|---:|---|---|
+| `INPUT` | Yes | — | Raw-count cell-level h5ad |
+| `--output-dir` | Yes | — | Output directory |
+| `--celltypist-model` | Conditional | — | CellTypist model; cannot be used with `--cell-type-column` |
+| `--cell-type-column` | Conditional | — | Existing annotation; cannot be used with `--celltypist-model` |
+| `--mapping` | No | None | Cell-type mapping CSV/TSV |
+| `--celltypist-gene-column` | No | Auto-detect | Gene identifier column used by CellTypist |
+| `--chunk-size` | No | `100000` | Maximum cells per CellTypist chunk |
+| `--age-model` | Yes | — | Lifespan clock model |
+| `--loess-model` | Yes | — | LOESS calibration model |
+| `--sample-column` | No | `SampleID` | Sample identifier in cell-level `obs` |
+| `--gene-column` | No | None | Gene identifier column; otherwise use `var_names` |
+| `--min-cells` | No | `0` | Minimum cells per sample-by-cell-type profile |
+| `--age-column` | No | None | Chronological age; also used for reference matching during correction |
+| `--batch-reference` | No | None | Training reference; supplying it enables batch correction |
+| `--median-subset-column` | No | None | Boolean sample-level column used for correction medians; normally `True` for control/normal and `False` for case/disease samples |
+| `--region-column` | No | None | Brain-region column; correction defaults to `Frontal` |
+| `--region-mapping` | No | None | Brain-region mapping CSV/TSV |
+| `--min-reference-samples` | No | `20` | Minimum matched training profiles |
 
-| Argument | Type | Required | Default | Meaning |
-|---|---|---:|---|---|
-| `INPUT` | path | Yes | — | Raw-count cell-level h5ad. |
-| `--output-dir` | path | Yes | — | Directory created or reused for all workflow outputs. |
-| `--celltypist-model` | path | Conditional | — | Trusted CellTypist model pickle. Mutually exclusive with `--cell-type-column`. |
-| `--cell-type-column` | string | Conditional | — | Existing cell-level `obs` annotation column. Mutually exclusive with `--celltypist-model`. |
-| `--mapping` | path | No | None | Cell-type mapping CSV/TSV. Valid only with an existing annotation column. |
-| `--celltypist-gene-column` | string | No | Auto-detect | `adata.var` column used for CellTypist features. |
-| `--chunk-size` | integer | No | `100000` | Maximum cells per CellTypist chunk. |
-| `--age-model` | path | Yes | — | Trusted lifespan age-model pickle. |
-| `--loess-model` | path | Yes | — | Trusted LOESS calibration pickle. |
-| `--sample-column` | string | No | `SampleID` | Cell-level `obs` sample identifier. |
-| `--gene-column` | string | No | None | `adata.var` gene-identifier column; otherwise use `var_names`. |
-| `--min-cells` | integer | No | `0` | Minimum cells per retained sample-by-cell-type profile. |
-| `--age-column` | string | No | None | Sample-level chronological age. Enables metrics; when batch correction is active, also defines age-matched training references. |
-| `--batch-reference` | path | No | None | Combined training-reference pickle. Supplying it enables batch correction. |
-| `--median-subset-column` | string | No | None | Sample-level Boolean column used to define test medians and age ranges. Requires `--batch-reference`. |
-| `--region-column` | string | No | None | Sample-level brain-region column. Requires `--batch-reference`. If omitted during correction, use `Frontal`. |
-| `--region-mapping` | path | No | None | Brain-region mapping CSV/TSV. Requires `--batch-reference`. |
-| `--min-reference-samples` | integer | No | `20` | Minimum training profiles for region and age matching. Used only when batch correction is active. |
+`--median-subset-column`, `--region-column`, and `--region-mapping` require
+`--batch-reference`.
 
-When `--batch-reference` is absent, providing
-`--median-subset-column`, `--region-column`, or
-`--region-mapping` is an error.
+## Mapping files
 
-## Mapping-file formats
-
-### Cell-type mapping
-
-CSV example:
+Cell-type mappings use `source_label,target_label`:
 
 ```csv
 source_label,target_label
@@ -539,13 +449,10 @@ excitatory neuron,Excitatory_neuron
 unknown population,Others
 ```
 
-Allowed targets are the six exact canonical names and `Others`. A source
-label cannot map to multiple targets. See
+Targets must be one of the six canonical names or `Others`. See
 [`examples/label_mapping.csv`](examples/label_mapping.csv).
 
-### Brain-region mapping
-
-CSV example:
+Brain-region mappings use `source_region,target_region`:
 
 ```csv
 source_region,target_region
@@ -553,29 +460,25 @@ prefrontal cortex,Frontal
 temporal cortex,Temporal
 ```
 
-Every target must exactly match a supported training-reference region. A
-source region cannot map to multiple targets. See
-[`examples/region_mapping.csv`](examples/region_mapping.csv).
+Targets must match a region in the training reference. See
+[`examples/region_mapping.csv`](examples/region_mapping.csv). Files ending in
+`.tsv` or `.txt` are treated as tab-delimited; other extensions are treated as
+comma-delimited.
 
-Files ending in `.tsv` or `.txt` are read as tab-delimited; other
-extensions are read as comma-delimited.
+## Training reference
 
-## Batch-correction reference and brain regions
+The batch-correction pickle contains:
 
-The combined training-reference pickle must contain:
+- `gene_name`: ordered, unique gene identifiers;
+- `metadata`: unique `SampleID` values with numeric `Age` and `BrainDivision`;
+- one entry per canonical cell type containing `X` and `SampleID` arrays.
 
-- `gene_name`: ordered, unique gene identifiers.
-- `metadata`: a pandas DataFrame with unique `SampleID` values and
-  numeric `Age` plus `BrainDivision`.
-- One entry for each canonical cell type, containing `X` and
-  `SampleID` arrays.
+Reference genes must match the pseudobulk gene set. Gene order is realigned
+internally.
 
-Reference genes must match the pseudobulk gene set. Gene order may differ and
-is realigned internally.
+The current reference contains the following brain regions:
 
-The current training reference contains these `BrainDivision` values:
-
-| Brain region | Metadata samples |
+| Brain region | Samples |
 |---|---:|
 | `Frontal` | 1,019 |
 | `Basal ganglia` | 105 |
@@ -588,150 +491,78 @@ The current training reference contains these `BrainDivision` values:
 | `Insular` | 7 |
 | `White matter` | 5 |
 
-These are overall metadata counts. The number available for an individual
-cell type can be smaller, so region fallback is evaluated separately for each
-cell type.
+These are overall metadata counts; the number available for a particular cell
+type may be smaller.
 
-## Output reference
+## Output files
 
-### Annotated h5ad
+The `run` command uses fixed output names:
 
-- Original raw-count `X`.
-- Canonical labels in `obs["scbrainage_cell_type"]`.
-- CellTypist original labels and scores when CellTypist mode was used.
-- Annotation provenance in `uns`.
-
-### Pseudobulk h5ad
-
-| Location | Meaning |
-|---|---|
-| `X` | TMM logCPM, one row per retained sample-by-cell-type profile. |
-| `layers["counts"]` | Summed raw counts aligned to model genes. |
-| `obs` | Sample ID, `cell_type`, `n_cells`, and requested sample metadata. |
-| `var["is_missing"]` | Whether the model gene was absent from input. |
-| `var["input_position"]` | Zero-based original feature position, or `-1` when absent. |
-| `uns["scbrainage_pseudobulk"]` | Parameters and normalization provenance. |
-
-### Corrected h5ad
-
-| Location | Meaning |
-|---|---|
-| `X` | Batch-corrected logCPM. |
-| `layers["uncorrected_logcpm"]` | Original test logCPM. |
-| `layers["counts"]` | Summed raw counts, retained when present in input. |
-| `obs["scbrainage_reference_region"]` | Canonicalized test-region label; unknown regions are set to `Frontal`. A low-reference-count fallback is recorded separately in the summary CSV. |
-| `uns["scbrainage_batch_correction"]` | Correction method and parameter provenance. |
-
-### Batch-offset CSV
-
-One row per test-region × cell-type × gene:
-
-- `test_region`
-- `reference_region`
-- `cell_type`
-- `gene`
-- `batch_offset`
-
-### Batch-correction summary CSV
-
-One row per test-region × cell-type group:
-
-- `test_region`
-- `reference_region`
-- `cell_type`
-- `n_test_profiles`
-- `n_test_median_profiles`
-- `n_reference_region`
-- `n_reference_used`
-- `test_age_min`
-- `test_age_max`
-- `region_fallback`
-- `age_fallback`
-- `median_abs_batch_offset`
-
-### Prediction and metrics CSVs
-
-See [`scbrainage predict`](#scbrainage-predict) for prediction columns and
-metric definitions.
-
-### Deterministic outputs from `run`
-
-| File | Created when | Meaning |
+| File | Created when | Contents |
 |---|---|---|
-| `annotated.h5ad` | Always | Cell-level annotated raw counts. |
-| `pseudobulk.h5ad` | Always | Uncorrected TMM logCPM and summed counts. |
-| `corrected.h5ad` | `--batch-reference` supplied | Corrected logCPM plus uncorrected layer. |
-| `batch_offsets.csv` | `--batch-reference` supplied | Gene-level offsets. |
-| `batch_correction_summary.csv` | `--batch-reference` supplied | Reference matching and fallback audit. |
-| `predictions.csv` | Always | Prediction table. Uses corrected input when available. |
-| `missing_genes.csv` | Always | Lifespan-model genes absent from raw input. |
-| `metrics.csv` | `--age-column` supplied | Per-cell-type performance metrics. |
+| `annotated.h5ad` | Always | Raw counts, canonical labels, and annotation provenance |
+| `pseudobulk.h5ad` | Always | TMM logCPM in `X`; summed counts in `layers["counts"]` |
+| `corrected.h5ad` | With `--batch-reference` | Corrected logCPM; original values in `layers["uncorrected_logcpm"]` |
+| `batch_offsets.csv` | With `--batch-reference` | Gene-level offsets by test region and cell type |
+| `batch_correction_summary.csv` | With `--batch-reference` | Reference matching and fallback decisions |
+| `predictions.csv` | Always | Cell-type-specific age estimates |
+| `missing_genes.csv` | Always | Model genes absent from the raw input |
+| `metrics.csv` | With `--age-column` | Per-cell-type prediction metrics |
 
-## Common errors and warnings
+The batch-correction summary reports the test and reference regions, cell
+type, profile counts, reference counts, test age range, fallback flags, and
+median absolute offset. The corrected h5ad records its parameters in
+`uns["scbrainage_batch_correction"]`.
 
-### “raw counts are required”
+## Troubleshooting
 
-`adata.X` contains negative, non-finite, or non-integer values. Supply
-the original count matrix rather than normalized or log-transformed data.
+**Raw counts are required**
 
-### Unknown cell-type labels
+`adata.X` contains negative, non-finite, or non-integer values. Supply the
+original read/UMI count matrix.
 
-Without a cell-type mapping file, existing labels must exactly match the
-canonical names. The error reports each unknown value and its count. Create a
-`source_label,target_label` mapping and rerun.
+**Unknown cell-type labels**
 
-### Unknown brain region
+Existing labels must match the canonical names. Use a
+`source_label,target_label` mapping when names differ.
 
-This is a warning, not an error. The affected profiles fall back to
-`Frontal`. The warning lists valid regions. Provide a
-`source_region,target_region` mapping if the input uses synonyms.
+**Unknown brain region**
 
-### Too few training references
+The program warns and uses `Frontal`. Use a region mapping file for synonyms.
 
-A region-level warning means scBrainAge is using `Frontal` for that cell
-type. An age-level warning means it is using all ages in the selected region.
-Review `batch_correction_summary.csv` to audit these decisions.
+**Too few training references**
 
-### No True profiles for a correction group
+Region matching falls back to `Frontal`; age matching falls back to all ages in
+the selected region. See `batch_correction_summary.csv` for the decision used.
 
-Every region-by-cell-type group must contain at least one `True` profile
-when `--median-subset-column` is used. Correct the Boolean metadata or
-omit this option to use all profiles.
+**No `True` profiles for a correction group**
 
-### Missing genes
+Each region-by-cell-type group needs at least one `True` row when
+`--median-subset-column` is used.
 
-Missing clock genes are filled with zero and written to a CSV. Large missing
-gene counts often indicate incompatible gene identifiers, such as Ensembl IDs
-when the model expects gene symbols. Check `--gene-column`.
+**Many missing genes**
 
-### Pickle or scikit-learn compatibility
+Check whether the model expects gene symbols while the input uses Ensembl IDs,
+and select the correct `--gene-column`.
 
-The lifespan model was serialized with scikit-learn 1.7.2, which is pinned by
-this package. Use only trusted model files and the declared package
-dependencies.
+**Model compatibility errors**
 
-## Development and testing
+The lifespan model was serialized with scikit-learn 1.7.2, which is pinned in
+the package dependencies.
 
-Run the test suite:
+## Development
+
+Run tests and build the package with:
 
 ```bash
-python -m pip install -e ".[dev]"
 pytest -q
-```
-
-Build wheel and source distribution:
-
-```bash
 python -m build
 ```
 
-The package configuration excludes `models/` and all `*.pkl` files
-from source control and distribution archives.
+The repository excludes `models/` and all `*.pkl` files from source control and
+distribution archives.
 
 ## Related software
-
-scBrainAge builds on the AnnData/Scanpy ecosystem and uses CellTypist for
-optional annotation:
 
 - [CellTypist](https://github.com/Teichlab/celltypist)
 - [Scanpy](https://github.com/scverse/scanpy)
