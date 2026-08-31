@@ -6,7 +6,7 @@ cell types, builds pseudobulk profiles, and applies six lifespan transcriptomic
 clocks.
 
 <p align="center">
-  <img src="docs/images/workflow.png" alt="scBrainAge workflow" width="100%">
+  <img src="https://raw.githubusercontent.com/JanMiao/scBrainAge/main/docs/images/workflow.png" alt="scBrainAge workflow" width="100%">
 </p>
 
 ## Key features
@@ -16,6 +16,7 @@ clocks.
   microglia/macrophages, OPCs, and oligodendrocytes
 - Raw-count aggregation by sample and cell type
 - TMM logCPM normalization
+- Retraining from selected reference samples and genes
 - Optional median-based batch correction matched by brain region and age
 - Cell-type-specific age estimates, LOESS-calibrated age acceleration, and
   performance metrics
@@ -58,7 +59,7 @@ Model files must be supplied on the command line.
 | CellTypist model | `--celltypist-model` | `annotate`, `run` |
 | Lifespan clock model | `--age-model` | `pseudobulk`, `predict`, `run` |
 | LOESS calibration | `--loess-model` | `predict`, `run` |
-| Training reference | `--reference` or `--batch-reference` | Optional batch correction |
+| Training reference | `--reference` or `--batch-reference` | Retraining or optional batch correction |
 
 All `.pkl` files are excluded from this repository. Pickle files can execute
 code when loaded; use models only from a trusted source.
@@ -152,9 +153,10 @@ annotated h5ad but are not used for clock prediction.
 
 ## Usage
 
-scBrainAge has five subcommands:
+scBrainAge has six subcommands:
 
 ```text
+scbrainage train          Retrain clocks from selected reference samples and genes
 scbrainage annotate       Annotate cells or validate existing labels
 scbrainage pseudobulk     Aggregate raw counts and calculate TMM logCPM
 scbrainage correct-batch  Apply optional reference-median correction
@@ -162,7 +164,116 @@ scbrainage predict        Predict cell-type-specific brain age
 scbrainage run            Run the complete workflow
 ```
 
-### 1. `annotate`
+### 1. `train`
+
+`train` fits new cell-type-specific ElasticNet clocks from the logCPM matrices
+in `training_reference.pkl`. It does not rerun annotation, pseudobulk
+aggregation, or TMM normalization.
+
+```text
+scbrainage train --reference REFERENCE
+    [--output-dir DIRECTORY]
+    [--gene-list FILE]
+    [--sample-selection FILE]
+    [--group-column COLUMN]
+    [--age-column COLUMN]
+    [--min-training-samples INTEGER]
+    [--n-splits INTEGER]
+    [--alpha FLOAT]
+    [--l1-ratio FLOAT]
+    [--max-iter INTEGER]
+    [--random-state INTEGER]
+    [--loess-frac FLOAT]
+    [--loess-it INTEGER]
+```
+
+Required argument:
+
+- `--reference`: Trusted `training_reference.pkl` containing the common gene
+  order, sample metadata, and six cell-type logCPM matrices.
+
+Optional arguments:
+
+- `--output-dir`: Directory for models and training reports (default:
+  `custom_model`).
+- `--gene-list`: CSV containing a `gene` column, or a tab-delimited TSV/TXT
+  with the same column (default: `None`, which uses all reference genes).
+  Duplicate genes use their first occurrence. Requested genes absent from the
+  reference are reported and excluded.
+- `--sample-selection`: CSV/TSV containing `SampleID` and
+  `use_for_training`. Values in `use_for_training` must be Boolean
+  `true`/`false`. Samples set to `false` are excluded; samples set to `true`
+  are retained. Reference samples not listed in the file are retained by
+  default. If the option is omitted, all reference samples are retained.
+- `--group-column`: Metadata column used to keep related samples in the same
+  cross-validation fold (default: `DonorID`).
+- `--age-column`: Numeric training outcome in reference metadata (default:
+  `Age`). Missing or nonnumeric ages in retained samples cause an error.
+- `--min-training-samples`: Minimum number of unique `SampleID` values
+  required for each cell type (default: `30`). A cell type below the threshold
+  is skipped with a warning.
+- `--n-splits`: Number of grouped cross-validation folds (default: `5`). A
+  cell type with fewer unique grouping values than this number is skipped.
+- `--alpha`: ElasticNet regularization strength (default: `0.2`).
+- `--l1-ratio`: ElasticNet L1/L2 mixing value from 0 to 1 (default: `0.5`).
+- `--max-iter`: Maximum ElasticNet iterations (default: `50000`).
+- `--random-state`: Seed used for reproducible grouped fold assignment and
+  model fitting (default: `42`).
+- `--loess-frac`: Fraction of OOF observations used for each local LOWESS fit
+  (default: `0.5`).
+- `--loess-it`: Number of robust LOWESS iterations (default: `3`).
+
+Example gene file:
+
+```csv
+gene
+APOE
+GFAP
+MBP
+```
+
+Example sample-selection file:
+
+```csv
+SampleID,use_for_training
+Sample_001,true
+Sample_014,false
+```
+
+The same sample decision is applied to every cell type in which that SampleID
+is available. Training uses shuffled GroupKFold splits. OOF predictions are
+used for R, R2, MAE, RMSE, and cell-type-specific LOWESS calibration; final
+models are then fitted using all retained samples.
+
+```bash
+scbrainage train \
+  --reference /path/to/training_reference.pkl \
+  --gene-list selected_genes.csv \
+  --sample-selection selected_samples.csv \
+  --output-dir custom_model
+```
+
+The reference's complete `gene_name` list remains the TMM normalization gene
+space. The selected genes are stored separately as `feature_gene_name` and are
+selected inside each fitted pipeline. This keeps training and prediction
+normalization consistent. The generated `age_model.pkl` and `loess_model.pkl`
+can be passed directly to `pseudobulk`, `predict`, or `run`.
+
+The output directory contains:
+
+- `age_model.pkl`: trained ElasticNet pipelines;
+- `loess_model.pkl`: OOF-derived calibration curves;
+- `training_metrics.csv`: per-cell-type OOF performance;
+- `oof_predictions.csv`: sample-level OOF ages, differences, and folds;
+- `selected_genes.csv` and `unavailable_genes.csv`: gene-selection audit;
+- `sample_selection.csv` and `unknown_samples.csv`: sample-selection audit;
+- `cell_type_summary.csv`: trained and skipped cell types with sample counts;
+- `training_manifest.json`: parameters and trained/skipped cell types.
+
+If a cell type is skipped, its model and LOWESS entry are omitted. Prediction
+continues for the available clocks and prints a warning for each missing one.
+
+### 2. `annotate`
 
 ```text
 scbrainage annotate INPUT -o OUTPUT
@@ -217,7 +328,7 @@ CellTypist runs also add `obs["celltypist_label"]`,
 `obs["celltypist_score"]`, and annotation provenance in
 `uns["scbrainage_annotation"]`.
 
-### 2. `pseudobulk`
+### 3. `pseudobulk`
 
 ```text
 scbrainage pseudobulk INPUT -o OUTPUT --age-model MODEL
@@ -235,7 +346,8 @@ Required arguments:
 - `INPUT`: Annotated raw-count cell-level h5ad.
 - `-o, --output`: Pseudobulk h5ad to create.
 - `--age-model`: Lifespan clock model. Its `gene_name` entry defines the
-  feature order.
+  normalization gene order. Custom models select `feature_gene_name` inside
+  their fitted pipelines.
 
 Optional arguments:
 
@@ -272,7 +384,7 @@ scbrainage pseudobulk annotated.h5ad \
   --output pseudobulk.h5ad
 ```
 
-### 3. `correct-batch`
+### 4. `correct-batch`
 
 ```text
 scbrainage correct-batch INPUT -o OUTPUT --reference REFERENCE
@@ -369,7 +481,7 @@ scbrainage correct-batch pseudobulk.h5ad \
   --output corrected.h5ad
 ```
 
-### 4. `predict`
+### 5. `predict`
 
 ```text
 scbrainage predict INPUT -o OUTPUT
@@ -416,6 +528,9 @@ LOESS values outside the fitted age range use the nearest endpoint. Metrics
 are calculated separately for each cell type and include `n_samples`,
 `Pearson_R`, `R2`, `MAE`, and `RMSE`.
 
+Models created by `train` can contain fewer than six clocks. In that case,
+profiles without a trained clock are skipped with a warning.
+
 ```bash
 scbrainage predict corrected.h5ad \
   --age-model /path/to/EN_logCPM.pkl \
@@ -425,7 +540,7 @@ scbrainage predict corrected.h5ad \
   --output predictions.csv
 ```
 
-### 5. `run`
+### 6. `run`
 
 `run` combines annotation, pseudobulk generation, optional batch correction,
 and prediction.
@@ -516,10 +631,11 @@ comma-delimited.
 
 ## Training reference
 
-The batch-correction pickle contains:
+The training and batch-correction pickle contains:
 
 - `gene_name`: ordered, unique gene identifiers;
-- `metadata`: unique `SampleID` values with numeric `Age` and `BrainDivision`;
+- `metadata`: unique `SampleID` values with numeric `Age`, `DonorID`, and
+  `BrainDivision`;
 - one entry per canonical cell type containing `X` and `SampleID` arrays.
 
 Reference genes must match the pseudobulk gene set. Gene order is realigned
@@ -617,6 +733,15 @@ distribution archives.
 - [Scanpy](https://github.com/scverse/scanpy)
 - [AnnData](https://github.com/scverse/anndata)
 - [edgeR](https://bioconductor.org/packages/edgeR/)
+
+## Citation
+
+If you use scBrainAge in your work, cite the software using the metadata in
+[`CITATION.cff`](CITATION.cff). A paper citation will be added when available.
+
+## License
+
+scBrainAge is released under the [MIT License](LICENSE).
 
 ## Author
 

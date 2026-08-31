@@ -113,13 +113,13 @@ def canonicalize_user_labels(
 
 
 def load_age_model(path: str | Path) -> tuple[dict[str, Any], np.ndarray]:
-    """Load and validate the six lifespan pipelines and ordered model genes."""
+    """Load and validate available lifespan pipelines and ordered model genes."""
     payload = load_pickle(path)
     if not isinstance(payload, dict):
         raise ValueError("Age model must be a dictionary.")
-    missing_types = [cell_type for cell_type in CANONICAL_CELL_TYPES if cell_type not in payload]
-    if missing_types:
-        raise ValueError("Age model is missing cell types: " + ", ".join(missing_types))
+    model_types = [cell_type for cell_type in CANONICAL_CELL_TYPES if cell_type in payload]
+    if not model_types:
+        raise ValueError("Age model contains none of the six canonical cell types.")
     if MODEL_GENE_KEY not in payload:
         raise ValueError(f"Age model has no {MODEL_GENE_KEY!r} entry.")
     genes = np.asarray(payload[MODEL_GENE_KEY]).astype(str)
@@ -127,7 +127,7 @@ def load_age_model(path: str | Path) -> tuple[dict[str, Any], np.ndarray]:
         raise ValueError("Age model gene_name must be a non-empty one-dimensional array.")
     if len(set(genes)) != len(genes):
         raise ValueError("Age model gene_name contains duplicate genes.")
-    for cell_type in CANONICAL_CELL_TYPES:
+    for cell_type in model_types:
         model = payload[cell_type]
         expected = getattr(model, "n_features_in_", len(genes))
         if expected != len(genes):

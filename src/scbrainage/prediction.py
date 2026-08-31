@@ -46,10 +46,12 @@ def _align_logcpm(
     return output, missing
 
 
-def _validate_loess(payload: Any) -> dict[str, dict[str, Any]]:
+def _validate_loess(
+    payload: Any, model_types: list[str]
+) -> dict[str, dict[str, Any]]:
     if not isinstance(payload, dict):
         raise ValueError("LOESS calibration file must contain a dictionary.")
-    for cell_type in CANONICAL_CELL_TYPES:
+    for cell_type in model_types:
         if cell_type not in payload:
             raise ValueError(f"LOESS calibration is missing {cell_type}.")
         entry = payload[cell_type]
@@ -103,7 +105,10 @@ def predict_age(
 ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
     """Predict age for each retained sample-by-cell-type profile."""
     models, model_genes = load_age_model(age_model_path)
-    loess = _validate_loess(load_pickle(loess_model_path))
+    model_types = [
+        cell_type for cell_type in CANONICAL_CELL_TYPES if cell_type in models
+    ]
+    loess = _validate_loess(load_pickle(loess_model_path), model_types)
     if sample_column is None:
         sample_column = (
             pseudobulk.uns.get("scbrainage_pseudobulk", {}).get(
@@ -124,6 +129,12 @@ def predict_age(
     metric_rows: list[dict[str, Any]] = []
     observed_types = pseudobulk.obs[cell_type_column].astype(str).to_numpy()
     for cell_type in CANONICAL_CELL_TYPES:
+        if cell_type not in models:
+            print(
+                f"[warning] age model has no {cell_type} clock; skipping.",
+                flush=True,
+            )
+            continue
         row_indices = np.flatnonzero(observed_types == cell_type)
         if len(row_indices) == 0:
             print(f"[warning] no prediction profiles for {cell_type}", flush=True)

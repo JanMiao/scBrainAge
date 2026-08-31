@@ -13,6 +13,7 @@ from .correction import correct_batch_file
 from .pipeline import run_pipeline
 from .prediction import predict_file
 from .pseudobulk import pseudobulk_file
+from .training import train_models
 
 
 def _add_annotation_source(parser: argparse.ArgumentParser) -> None:
@@ -45,6 +46,66 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    train = subparsers.add_parser(
+        "train", help="Retrain clocks from selected reference genes and samples."
+    )
+    train.add_argument(
+        "--reference", type=Path, required=True,
+        help="Trusted training_reference.pkl containing logCPM and metadata.",
+    )
+    train.add_argument(
+        "--output-dir", type=Path, default=Path("custom_model"),
+        help="Output directory (default: custom_model).",
+    )
+    train.add_argument(
+        "--gene-list", type=Path,
+        help="Optional CSV/TSV with a gene column (default: all genes).",
+    )
+    train.add_argument(
+        "--sample-selection", type=Path,
+        help="Optional CSV/TSV with SampleID and use_for_training.",
+    )
+    train.add_argument(
+        "--group-column", default="DonorID",
+        help="Metadata grouping column for cross-validation (default: DonorID).",
+    )
+    train.add_argument(
+        "--age-column", default="Age",
+        help="Numeric metadata outcome column (default: Age).",
+    )
+    train.add_argument(
+        "--min-training-samples", type=int, default=30,
+        help="Minimum unique SampleID values per cell type (default: 30).",
+    )
+    train.add_argument(
+        "--n-splits", type=int, default=5,
+        help="Number of grouped cross-validation folds (default: 5).",
+    )
+    train.add_argument(
+        "--alpha", type=float, default=0.2,
+        help="ElasticNet regularization strength (default: 0.2).",
+    )
+    train.add_argument(
+        "--l1-ratio", type=float, default=0.5,
+        help="ElasticNet L1/L2 mixing value (default: 0.5).",
+    )
+    train.add_argument(
+        "--max-iter", type=int, default=50_000,
+        help="Maximum ElasticNet iterations (default: 50000).",
+    )
+    train.add_argument(
+        "--random-state", type=int, default=42,
+        help="Random seed (default: 42).",
+    )
+    train.add_argument(
+        "--loess-frac", type=float, default=0.5,
+        help="LOWESS neighborhood fraction (default: 0.5).",
+    )
+    train.add_argument(
+        "--loess-it", type=int, default=3,
+        help="LOWESS robust iterations (default: 3).",
+    )
 
     annotate = subparsers.add_parser(
         "annotate", help="Run CellTypist or validate existing cell-type annotations."
@@ -116,6 +177,25 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _dispatch(args: argparse.Namespace) -> None:
+    if args.command == "train":
+        train_models(
+            reference_path=args.reference,
+            output_dir=args.output_dir,
+            gene_list_path=args.gene_list,
+            sample_selection_path=args.sample_selection,
+            group_column=args.group_column,
+            age_column=args.age_column,
+            min_training_samples=args.min_training_samples,
+            n_splits=args.n_splits,
+            alpha=args.alpha,
+            l1_ratio=args.l1_ratio,
+            max_iter=args.max_iter,
+            random_state=args.random_state,
+            loess_frac=args.loess_frac,
+            loess_it=args.loess_it,
+        )
+        return
+
     if args.command == "annotate":
         annotate_file(
             args.input,
@@ -188,6 +268,8 @@ def _dispatch(args: argparse.Namespace) -> None:
         )
         return
 
+    if args.command != "run":
+        raise ValueError(f"Unsupported command: {args.command}")
     run_pipeline(
         input_h5ad=args.input,
         output_dir=args.output_dir,

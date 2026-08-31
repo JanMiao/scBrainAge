@@ -1,15 +1,32 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "scBrainAge"
-version = "0.2.0"
-description = "Cell-type-specific brain age prediction from single-cell RNA-seq data."
+version = "0.3.0"
+description = "Cell-type-specific brain age prediction from single-cell and single-nucleus RNA-seq data."
 readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
   { name = "JIAN MIAO" },
+]
+keywords = [
+  "brain age",
+  "single-cell RNA-seq",
+  "single-nucleus RNA-seq",
+  "pseudobulk",
+  "transcriptomic clock",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 dependencies = [
   "anndata>=0.11,<0.13",
@@ -20,16 +37,25 @@ dependencies = [
   "scanpy>=1.11,<2",
   "scikit-learn==1.7.2",
   "scipy>=1.13,<2",
+  "statsmodels>=0.14,<1",
 ]
 
 [project.scripts]
 scbrainage = "scbrainage.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/JanMiao/scBrainAge"
+Documentation = "https://github.com/JanMiao/scBrainAge#readme"
+Repository = "https://github.com/JanMiao/scBrainAge"
+Issues = "https://github.com/JanMiao/scBrainAge/issues"
+Changelog = "https://github.com/JanMiao/scBrainAge/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = [
   "build>=1.2",
   "pytest>=8",
   "ruff>=0.6",
+  "twine>=6",
 ]
 
 [tool.setuptools.packages.find]
@@ -41,3 +67,6 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

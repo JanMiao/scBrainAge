@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use scBrainAge in your work, please cite this software."
+title: "scBrainAge"
+type: software
+authors:
+  - family-names: "Miao"
+    given-names: "Jian"
+version: 0.2.0
+license: MIT
+repository-code: "https://github.com/JanMiao/scBrainAge"
+url: "https://github.com/JanMiao/scBrainAge"
