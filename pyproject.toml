@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scBrainAge"
-version = "0.3.0"
+version = "0.4.0"
 description = "Cell-type-specific brain age prediction from single-cell and single-nucleus RNA-seq data."
 readme = "README.md"
 requires-python = ">=3.10"

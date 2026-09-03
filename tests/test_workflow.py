@@ -10,7 +10,11 @@ import pandas as pd
 import pytest
 from sklearn.linear_model import LinearRegression
 
-from scbrainage.annotation import _prediction_series, choose_celltypist_gene_names
+from scbrainage.annotation import (
+    _prediction_series,
+    _rename_celltypist_microglia_class,
+    choose_celltypist_gene_names,
+)
 from scbrainage.cli import main
 from scbrainage.constants import CANONICAL_CELL_TYPES
 from scbrainage.pipeline import run_pipeline
@@ -116,6 +120,17 @@ def test_celltypist_gene_choice_prefers_overlap() -> None:
     assert names.tolist() == ["G1", "G2"]
     assert source == "var['gene_name']"
     assert overlap == 2
+
+
+def test_celltypist_microglia_class_is_renamed_before_prediction() -> None:
+    model = SimpleNamespace(
+        classifier=SimpleNamespace(
+            classes_=np.array(["Astrocyte", "Microglia_macrophage", "OPC"])
+        )
+    )
+    assert _rename_celltypist_microglia_class(model)
+    assert model.classifier.classes_.tolist() == ["Astrocyte", "Microglia", "OPC"]
+    assert not _rename_celltypist_microglia_class(model)
 
 
 def test_celltypist_labels_can_be_written_without_nullable_string_opt_in(

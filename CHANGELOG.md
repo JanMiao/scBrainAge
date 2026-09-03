@@ -17,4 +17,9 @@ All notable changes to scBrainAge will be documented in this file.
 - Command-line interfaces for individual steps and the complete workflow.
 - Input validation, missing-gene reports, correction audit files, and tests.
 
+### Changed
+
+- Renamed the canonical `Microglia_macrophage` label to `Microglia` from the
+  CellTypist classifier output through all downstream model keys and outputs.
+
 [Unreleased]: https://github.com/JanMiao/scBrainAge/commits/main

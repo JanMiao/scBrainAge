@@ -3,7 +3,7 @@ from scbrainage.cli import build_parser
 
 
 def test_version() -> None:
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.4.0"
 
 
 def test_cli_has_six_subcommands() -> None:

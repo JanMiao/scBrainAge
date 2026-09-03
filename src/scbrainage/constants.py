@@ -4,7 +4,7 @@ CANONICAL_CELL_TYPES = (
     "Astrocyte",
     "Excitatory_neuron",
     "Inhibitory_neuron",
-    "Microglia_macrophage",
+    "Microglia",
     "OPC",
     "Oligodendrocyte",
 )

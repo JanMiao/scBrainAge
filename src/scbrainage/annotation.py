@@ -14,6 +14,28 @@ from .constants import CANONICAL_CELL_TYPES, DEFAULT_CELL_TYPE_COLUMN, OTHERS_LA
 from .utils import canonicalize_user_labels, require_obs_column, validate_raw_counts
 
 
+LEGACY_MICROGLIA_LABEL = "Microglia_macrophage"
+MICROGLIA_LABEL = "Microglia"
+
+
+def _rename_celltypist_microglia_class(model: Any) -> bool:
+    """Rename the loaded classifier class before CellTypist prediction."""
+    classes = np.asarray(model.classifier.classes_).astype(str)
+    has_legacy = LEGACY_MICROGLIA_LABEL in classes
+    has_current = MICROGLIA_LABEL in classes
+    if has_legacy and has_current:
+        raise ValueError(
+            "CellTypist model contains both 'Microglia_macrophage' and "
+            "'Microglia' classes. Use a model with only one microglia class."
+        )
+    if not has_legacy:
+        return False
+    renamed = classes.astype(object)
+    renamed[renamed == LEGACY_MICROGLIA_LABEL] = MICROGLIA_LABEL
+    model.classifier.classes_ = renamed
+    return True
+
+
 def _prediction_series(predicted: Any, index: pd.Index) -> pd.Series:
     if isinstance(predicted, pd.DataFrame):
         if "predicted_labels" in predicted.columns:
@@ -119,6 +141,7 @@ def annotate_adata(
     if not model_path.is_file():
         raise FileNotFoundError(f"CellTypist model does not exist: {model_path}")
     model = celltypist.models.Model.load(str(model_path))
+    renamed_microglia_class = _rename_celltypist_microglia_class(model)
     gene_names, gene_source, overlap = choose_celltypist_gene_names(
         result_adata, model, gene_column=celltypist_gene_column
     )
@@ -162,6 +185,7 @@ def annotate_adata(
         "model": str(model_path),
         "gene_source": gene_source,
         "model_gene_overlap": int(overlap),
+        "microglia_class_renamed_before_prediction": renamed_microglia_class,
         "canonical_column": output_column,
         "noncanonical_policy": f"map to {OTHERS_LABEL}",
     }

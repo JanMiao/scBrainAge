@@ -144,12 +144,19 @@ The clock models use these exact labels:
 - `Astrocyte`
 - `Excitatory_neuron`
 - `Inhibitory_neuron`
-- `Microglia_macrophage`
+- `Microglia`
 - `OPC`
 - `Oligodendrocyte`
 
 All other CellTypist labels are assigned to `Others`. These cells remain in the
 annotated h5ad but are not used for clock prediction.
+
+For CellTypist models that still contain the legacy class name
+`Microglia_macrophage`, scBrainAge renames that classifier class in memory
+before prediction. Therefore both `obs["celltypist_label"]` and
+`obs["scbrainage_cell_type"]` contain `Microglia`; no post-annotation label
+mapping is applied. Existing user annotations that contain the legacy name can
+be converted with `examples/label_mapping.csv`.
 
 ## Usage
 
@@ -610,6 +617,7 @@ Cell-type mappings use `source_label,target_label`:
 source_label,target_label
 astro,Astrocyte
 excitatory neuron,Excitatory_neuron
+Microglia_macrophage,Microglia
 unknown population,Others
 ```
 
