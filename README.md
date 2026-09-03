@@ -6,7 +6,7 @@ cell types, builds pseudobulk profiles, and applies six lifespan transcriptomic
 clocks.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/JanMiao/scBrainAge/main/docs/images/workflow.png" alt="scBrainAge workflow" width="100%">
+  <img src="docs/images/workflow.png" alt="scBrainAge workflow" width="100%">
 </p>
 
 ## Key features
