@@ -12,18 +12,9 @@ clocks.
 ## Key features
 
 - Cell-type annotation with CellTypist or user-provided labels
-- Six brain cell types: astrocytes, excitatory neurons, inhibitory neurons,
-  microglia/macrophages, OPCs, and oligodendrocytes
-- Raw-count aggregation by sample and cell type
-- TMM logCPM normalization
-- Retraining from selected reference samples and genes
+- Sample-by-cell-type pseudobulk and TMM logCPM normalization
 - Optional median-based batch correction matched by brain region and age
-- Cell-type-specific age estimates, LOESS-calibrated age acceleration, and
-  performance metrics
-- Annotated h5ad, pseudobulk h5ad, prediction CSV, and audit files
-
-> scBrainAge is under development and is not yet available from PyPI. Model
-> files are not distributed in this repository.
+- Six cell-type-specific lifespan clocks with optional retraining
 
 ## Installation
 
@@ -35,14 +26,7 @@ cd scBrainAge
 python -m pip install .
 ```
 
-For development:
-
-```bash
-python -m pip install -e ".[dev]"
-pytest -q
-```
-
-Check the installation with:
+Check the installation:
 
 ```bash
 scbrainage --version
@@ -52,14 +36,16 @@ scbrainage COMMAND --help
 
 ## Required model files
 
-Model files must be supplied on the command line.
+Model pickle files are not included in this repository or installed with the
+package. Users must obtain trusted copies separately and provide their local
+paths with the options below.
 
-| File | Option | Used by |
-|---|---|---|
-| CellTypist model | `--celltypist-model` | `annotate`, `run` |
-| Lifespan clock model | `--age-model` | `pseudobulk`, `predict`, `run` |
-| LOESS calibration | `--loess-model` | `predict`, `run` |
-| Training reference | `--reference` or `--batch-reference` | Retraining or optional batch correction |
+| File | When the user must provide it |
+|---|---|
+| CellTypist model | When `annotate` or `run` performs CellTypist annotation; not needed with `--cell-type-column` |
+| Lifespan clock model | Required by `pseudobulk`, `predict`, and `run` through `--age-model` |
+| LOESS calibration | Required by `predict` and `run` through `--loess-model` |
+| Training reference | Required only for `train`, or when optional batch correction is enabled |
 
 All `.pkl` files are excluded from this repository. Pickle files can execute
 code when loaded; use models only from a trusted source.
@@ -121,42 +107,13 @@ The `annotate`, `pseudobulk`, and `run` commands require:
 - gene identifiers in `adata.var_names`, or in the column selected with
   `--gene-column`.
 
-Age, region, and other sample metadata must be consistent among cells from the
-same sample.
-
-When CellTypist is used, scBrainAge makes a temporary copy of each cell chunk,
-normalizes it to 10,000 counts per cell, and applies `log1p`. This is required
-by the CellTypist AnnData interface. The temporary matrix is discarded after
-annotation; the original raw counts remain in `adata.X` and are used for
-pseudobulk aggregation.
-
-### Pseudobulk h5ad
-
-The `correct-batch` and `predict` commands take one row per sample-by-cell-type
-profile. `X` contains logCPM, `obs` contains sample and cell-type labels, and
-`var_names` contains gene identifiers. Files produced by scBrainAge also store
-summed counts in `layers["counts"]`.
+Age, region, and other metadata must be consistent within each sample.
 
 ## Cell types
 
-The clock models use these exact labels:
-
-- `Astrocyte`
-- `Excitatory_neuron`
-- `Inhibitory_neuron`
-- `Microglia`
-- `OPC`
-- `Oligodendrocyte`
-
-All other CellTypist labels are assigned to `Others`. These cells remain in the
-annotated h5ad but are not used for clock prediction.
-
-For CellTypist models that still contain the legacy class name
-`Microglia_macrophage`, scBrainAge renames that classifier class in memory
-before prediction. Therefore both `obs["celltypist_label"]` and
-`obs["scbrainage_cell_type"]` contain `Microglia`; no post-annotation label
-mapping is applied. Existing user annotations that contain the legacy name can
-be converted with `examples/label_mapping.csv`.
+The six labels are `Astrocyte`, `Excitatory_neuron`, `Inhibitory_neuron`,
+`Microglia`, `OPC`, and `Oligodendrocyte`. Other CellTypist labels are retained
+as `Others` in the annotated h5ad and excluded from age prediction.
 
 ## Usage
 
@@ -301,21 +258,35 @@ Required arguments:
 
 Optional arguments:
 
-- `--mapping`: CSV/TSV with `source_label,target_label`. This option is valid
-  only with `--cell-type-column` (default: `None`).
 - `--celltypist-gene-column`: `adata.var` column containing CellTypist gene
   identifiers (default: auto-detect).
 - `--chunk-size`: Maximum number of cells per CellTypist chunk
   (default: `100000`).
+- `--mapping`: Use this when supplying your own annotations with
+  `--cell-type-column` and their labels do not match the six scBrainAge labels.
+  The file gives the explicit relationship between each source label and its
+  scBrainAge label (default: `None`). It is not used with `--celltypist-model`.
+
+The mapping file must be CSV or TSV with `source_label` and `target_label`:
+
+```csv
+source_label,target_label
+astro,Astrocyte
+excitatory neuron,Excitatory_neuron
+Microglia_macrophage,Microglia
+unknown population,Others
+```
+
+Targets must be one of the six canonical labels or `Others`. Unmapped and
+missing source labels become `Others`. See
+[`examples/label_mapping.csv`](examples/label_mapping.csv).
 
 If `--celltypist-gene-column` is omitted, the program selects the identifier
 set with the largest model overlap from `var_names`, `gene_name`,
 `feature_name`, `gene_symbols`, `gene_symbol`, and `symbol`.
 
-CellTypist runs with `majority_voting=False`. With an existing annotation,
-labels must already match the six names above or `Others`. If a mapping file is
-provided, mapped labels are used and all unmapped or missing labels become
-`Others`.
+CellTypist runs with `majority_voting=False`. Existing annotations that already
+use the six canonical labels or `Others` do not need a mapping file.
 
 Examples:
 
@@ -421,8 +392,6 @@ Optional arguments:
   which uses all samples).
 - `--region-column`: Test brain-region column (default: `None`, which uses
   `Frontal`).
-- `--region-mapping`: CSV/TSV with `source_region,target_region`
-  (default: `None`).
 - `--age-column`: Numeric age column used to match the training age range
   (default: `None`, which uses all training ages).
 - `--min-reference-samples`: Minimum number of matched training profiles
@@ -431,6 +400,21 @@ Optional arguments:
   (default: `<OUTPUT_STEM>.batch_offsets.csv`).
 - `--summary-output`: Matching and fallback summary
   (default: `<OUTPUT_STEM>.batch_correction_summary.csv`).
+- `--region-mapping`: Use this when values in `--region-column` do not match
+  the brain-region names in the training reference. The file explicitly maps
+  each input region to a supported reference region (default: `None`).
+
+The region mapping file must be CSV or TSV with `source_region` and
+`target_region`:
+
+```csv
+source_region,target_region
+prefrontal cortex,Frontal
+temporal cortex,Temporal
+```
+
+Targets must match a region listed under [Training reference](#training-reference).
+See [`examples/region_mapping.csv`](examples/region_mapping.csv).
 
 The correction is calculated separately for each test region, cell type, and
 gene:
@@ -584,7 +568,8 @@ Required arguments:
 
 Optional arguments:
 
-- `--mapping`: Cell-type mapping CSV/TSV (default: `None`).
+- `--mapping`: Mapping for user-provided cell-type annotations; see
+  [`annotate`](#2-annotate) for its purpose and format (default: `None`).
 - `--celltypist-gene-column`: Gene identifier column used by CellTypist
   (default: auto-detect).
 - `--chunk-size`: Maximum cells per CellTypist chunk (default: `100000`).
@@ -602,40 +587,14 @@ Optional arguments:
   case/disease samples (default: `None`, which uses all samples).
 - `--region-column`: Brain-region column (default: `None`; correction uses
   `Frontal`).
-- `--region-mapping`: Brain-region mapping CSV/TSV (default: `None`).
+- `--region-mapping`: Mapping for user brain-region names; see
+  [`correct-batch`](#4-correct-batch) for its purpose and format
+  (default: `None`).
 - `--min-reference-samples`: Minimum number of matched training profiles
   (default: `20`).
 
 `--median-subset-column`, `--region-column`, and `--region-mapping` require
 `--batch-reference`.
-
-## Mapping files
-
-Cell-type mappings use `source_label,target_label`:
-
-```csv
-source_label,target_label
-astro,Astrocyte
-excitatory neuron,Excitatory_neuron
-Microglia_macrophage,Microglia
-unknown population,Others
-```
-
-Targets must be one of the six canonical names or `Others`. See
-[`examples/label_mapping.csv`](examples/label_mapping.csv).
-
-Brain-region mappings use `source_region,target_region`:
-
-```csv
-source_region,target_region
-prefrontal cortex,Frontal
-temporal cortex,Temporal
-```
-
-Targets must match a region in the training reference. See
-[`examples/region_mapping.csv`](examples/region_mapping.csv). Files ending in
-`.tsv` or `.txt` are treated as tab-delimited; other extensions are treated as
-comma-delimited.
 
 ## Training reference
 
@@ -722,18 +681,6 @@ and select the correct `--gene-column`.
 
 The lifespan model was serialized with scikit-learn 1.7.2, which is pinned in
 the package dependencies.
-
-## Development
-
-Run tests and build the package with:
-
-```bash
-pytest -q
-python -m build
-```
-
-The repository excludes `models/` and all `*.pkl` files from source control and
-distribution archives.
 
 ## Related software
 
