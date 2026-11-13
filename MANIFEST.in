@@ -1,6 +1,6 @@
 include README.md LICENSE CHANGELOG.md CITATION.cff
 recursive-include docs *.md *.png
-recursive-include examples *.csv
+recursive-include examples *.csv *.py
 recursive-include tests *.py
 prune models
 global-exclude *.pkl

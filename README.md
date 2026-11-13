@@ -69,6 +69,39 @@ In this example, `UseForMedian` is a Boolean sample-level column. Set it to
 to `False` for case or disease samples that should not contribute to that
 estimate.
 
+## Example: SEA-AD DFC
+
+We previously analyzed 1,357,145 nuclei from 80 SEA-AD DFC donors using
+[the streaming example](examples/seaad_streaming.py). It processes 5,000 cells
+at a time, then uses scBrainAge for TMM logCPM, batch correction, and prediction.
+
+Use the prepared `SEAAD_DFC_RNAseq_final-nucleicount.Xonly.h5ad`, with
+scDenorm-recovered counts in `X`. The original SEA-AD file has log-normalized
+`X` and cannot be substituted directly. Model files must be provided separately.
+
+From the cloned repository:
+
+```bash
+python examples/seaad_streaming.py \
+  --input /path/to/SEAAD_DFC_RNAseq_final-nucleicount.Xonly.h5ad \
+  --output-dir seaad_results \
+  --min-cells 40 \
+  --celltypist-model /path/to/allen2020_10x_major_celltype_celltypist_model.pkl \
+  --age-model /path/to/EN_logCPM.pkl \
+  --loess-model /path/to/EN_loess.pkl \
+  --reference /path/to/training_reference.pkl
+```
+
+This example uses `Donor ID`, `Age at Death` (years), and at least 40 cells per
+donor/cell type. DFC maps to `Frontal`; Braak 0–II donors estimate the test
+median, and correction applies to all retained donors. These settings reproduce
+our confirmed analysis, rather than define controls for every SEA-AD study.
+
+The recorded run retained **479 profiles**, matched all **11,871 model genes**,
+and produced `predictions_corrected.csv` and `predictions_uncorrected.csv`.
+See the [SEA-AD walkthrough](docs/seaad.md) for input preparation requirements,
+outputs, and the confirmed settings.
+
 ## Input
 
 Provide an `.h5ad` file with:
