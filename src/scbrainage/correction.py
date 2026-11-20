@@ -120,8 +120,13 @@ def _load_reference(
     for cell_type in CANONICAL_CELL_TYPES:
         matrix = payload[cell_type]
         if isinstance(matrix, pd.DataFrame):
+            columns = pd.Index(matrix.columns)
+            if columns.has_duplicates or set(columns) != set(reference_genes):
+                raise ValueError(f"Training-reference genes do not match for {cell_type}.")
+            if matrix.index.hasnans or matrix.index.has_duplicates:
+                raise ValueError(f"Invalid training-reference sample identifiers for {cell_type}.")
             ids = matrix.index.astype(str)
-            values = matrix.to_numpy(dtype=float)
+            values = matrix.loc[:, reference_genes].to_numpy(dtype=float)
         elif isinstance(matrix, dict) and {"X", "SampleID"}.issubset(matrix):
             values = np.asarray(matrix["X"], dtype=float)
             ids = pd.Index(np.asarray(matrix["SampleID"]).astype(str))
