@@ -152,3 +152,27 @@ def test_insufficient_region_and_age_references_fall_back(tmp_path: Path) -> Non
     assert summary.loc[0, "reference_region"] == "Frontal"
     assert bool(summary.loc[0, "region_fallback"])
     assert bool(summary.loc[0, "age_fallback"])
+
+
+def test_dataframe_reference_aligns_columns_and_rejects_bad_labels(tmp_path: Path) -> None:
+    from scbrainage.correction import _load_reference
+
+    path = _write_reference(tmp_path / 'reference.pkl')
+    expected, metadata = _load_reference(path, ['G2', 'G1'])
+    with path.open('rb') as handle:
+        payload = pickle.load(handle)
+    for ct in CANONICAL_CELL_TYPES:
+        entry = payload[ct]
+        payload[ct] = pd.DataFrame(entry['X'], index=entry['SampleID'],
+                                   columns=payload['gene_name']).iloc[:, ::-1]
+    with path.open('wb') as handle:
+        pickle.dump(payload, handle)
+    actual, actual_metadata = _load_reference(path, ['G2', 'G1'])
+    pd.testing.assert_frame_equal(metadata, actual_metadata)
+    for ct in CANONICAL_CELL_TYPES:
+        pd.testing.assert_frame_equal(expected[ct], actual[ct])
+    payload['Astrocyte'].columns = ['G2', 'unexpected']
+    with path.open('wb') as handle:
+        pickle.dump(payload, handle)
+    with pytest.raises(ValueError, match='genes do not match'):
+        _load_reference(path, ['G2', 'G1'])

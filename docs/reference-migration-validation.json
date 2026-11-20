@@ -1,0 +1,83 @@
+{
+  "confirmed_mapping": {
+    "Pineda2021": "Pineda2024",
+    "Wamsley2023": "Wamsley2024"
+  },
+  "evidence_source": "Explicit user confirmation in this conversation",
+  "reference_level": "Not applicable: exact identifier replacement; no categorical reference changed",
+  "metadata_changed_counts": {
+    "Dataset": 45,
+    "SampleID": 45,
+    "DonorID": 45
+  },
+  "cell_types": {
+    "Astrocyte": {
+      "shape": [
+        1201,
+        11871
+      ],
+      "dtype": "float64",
+      "changed_ids": 38
+    },
+    "Excitatory_neuron": {
+      "shape": [
+        1189,
+        11871
+      ],
+      "dtype": "float64",
+      "changed_ids": 38
+    },
+    "Inhibitory_neuron": {
+      "shape": [
+        1194,
+        11871
+      ],
+      "dtype": "float64",
+      "changed_ids": 38
+    },
+    "Microglia": {
+      "shape": [
+        1115,
+        11871
+      ],
+      "dtype": "float64",
+      "changed_ids": 37
+    },
+    "OPC": {
+      "shape": [
+        1197,
+        11871
+      ],
+      "dtype": "float64",
+      "changed_ids": 38
+    },
+    "Oligodendrocyte": {
+      "shape": [
+        1188,
+        11871
+      ],
+      "dtype": "float64",
+      "changed_ids": 38
+    }
+  },
+  "checks": {
+    "full_roundtrip_values_ids_genes_metadata": "PASS",
+    "actual_profiles_batch_correction_and_age_prediction": {
+      "status": "PASS exact equality",
+      "n_profiles": 36
+    },
+    "actual_small_training_reversed_dataframe_columns": "PASS exact equality: OOF, folds, metrics, fitted predictions, LOESS; 24 profiles/type, 32 genes, 3 folds",
+    "installed_package_regression_suite": {
+      "passed": 18,
+      "warnings": 2,
+      "warning_reason": "Expected unknown sample-selection ID in test fixture"
+    },
+    "final_disk_metadata_counts": {
+      "Pineda2024": 16,
+      "Wamsley2024": 29,
+      "old_prefixes_remaining": 0
+    }
+  },
+  "output_bytes": 673529738,
+  "installed_environment": "/home/jmiao5/miniconda3/envs/scbrainage"
+}

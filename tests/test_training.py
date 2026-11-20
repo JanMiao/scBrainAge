@@ -7,6 +7,7 @@ from pathlib import Path
 import anndata as ad
 import numpy as np
 import pandas as pd
+import pytest
 
 from scbrainage.cli import main
 from scbrainage.constants import CANONICAL_CELL_TYPES
@@ -44,11 +45,21 @@ def _write_reference(path: Path) -> None:
         pickle.dump(payload, handle)
 
 
+@pytest.mark.parametrize("dataframe", [False, True])
 def test_train_selection_partial_model_and_prediction(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys, dataframe
 ) -> None:
     reference = tmp_path / "training_reference.pkl"
     _write_reference(reference)
+    if dataframe:
+        with reference.open('rb') as handle:
+            payload = pickle.load(handle)
+        for ct in CANONICAL_CELL_TYPES:
+            entry = payload[ct]
+            payload[ct] = pd.DataFrame(entry['X'], index=entry['SampleID'],
+                                      columns=payload['gene_name']).iloc[:, ::-1]
+        with reference.open('wb') as handle:
+            pickle.dump(payload, handle)
     genes = tmp_path / "genes.csv"
     pd.DataFrame({"gene": ["G1", "G3", "NOT_IN_REFERENCE"]}).to_csv(
         genes, index=False

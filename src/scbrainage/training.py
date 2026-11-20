@@ -297,12 +297,22 @@ def train_models(
             )
             continue
         entry = reference[cell_type]
-        if not isinstance(entry, dict) or not {"X", "SampleID"}.issubset(entry):
+        if isinstance(entry, pd.DataFrame):
+            columns = pd.Index(entry.columns)
+            if columns.has_duplicates or set(columns) != set(reference_genes):
+                raise ValueError(f"Training-reference genes do not match for {cell_type}.")
+            if entry.index.hasnans or entry.index.has_duplicates:
+                raise ValueError(f"Invalid training-reference sample identifiers for {cell_type}.")
+            X_all = entry.loc[:, reference_genes].to_numpy(dtype=float)
+            sample_ids = entry.index.astype(str).to_numpy()
+        elif isinstance(entry, dict) and {"X", "SampleID"}.issubset(entry):
+            X_all = np.asarray(entry["X"], dtype=float)
+            sample_ids = np.asarray(entry["SampleID"]).astype(str)
+        else:
             raise ValueError(
-                f"Training-reference entry for {cell_type} requires X and SampleID."
+                f"Training-reference entry for {cell_type} requires a DataFrame "
+                "or a dictionary containing X and SampleID."
             )
-        X_all = np.asarray(entry["X"], dtype=float)
-        sample_ids = np.asarray(entry["SampleID"]).astype(str)
         expected_shape = (len(sample_ids), len(reference_genes))
         if X_all.ndim != 2 or X_all.shape != expected_shape:
             raise ValueError(

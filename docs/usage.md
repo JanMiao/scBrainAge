@@ -568,3 +568,22 @@ and select the correct `--gene-column`.
 The lifespan model was serialized with scikit-learn 1.7.2, which is pinned in
 the package dependencies.
 
+
+### Training reference format
+
+`training_reference.pkl` retains the top-level `gene_name` and `metadata` keys.
+Each cell-type key may contain a pandas DataFrame with SampleID as its index
+and gene names as its columns, or the legacy dictionary containing `X` and
+`SampleID`. Training and batch correction align DataFrame columns to
+`gene_name`, rejecting duplicate or mismatched gene labels and missing or
+duplicate sample indices. Keep expression values numeric.
+
+The local reference migration was explicitly confirmed by the user:
+`Pineda2021` → `Pineda2024` and `Wamsley2023` → `Wamsley2024` in metadata
+`Dataset`, `SampleID`, `DonorID`, and all cell-type sample indices. ID changes
+apply only to the portion before the first underscore; suffixes are preserved.
+No categorical reference level was changed. Matrices retain float64 values,
+row order, and all 11,871 genes. See `reference-migration-validation.json` for
+full-data checks and actual-data numerical equivalence results. The one-time
+migration script is `scripts/migrate_reference_dataframe.py`; it refuses to
+rerun once the old Dataset labels are absent.
