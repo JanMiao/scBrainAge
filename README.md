@@ -188,8 +188,4 @@ For errors and reference details, see [Troubleshooting](docs/usage.md#troublesho
 and [Training reference](docs/usage.md#training-reference).
 
 ## Citation and license
-
-Use [CITATION.cff](CITATION.cff) to cite the software. A paper citation will be
-added when available. Released under the [MIT License](LICENSE).
-
-Author: JIAN MIAO
+A paper citation will be added when available
