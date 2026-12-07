@@ -108,13 +108,8 @@ adata.obs["UseForMedian"] = adata.obs["Braak"].isin(
 adata.write_h5ad("seaad_counts.h5ad", compression="gzip")
 ```
 
-Recovered counts are stored in `X`; do not substitute the `UMIs` layer or
-normalize the recovered counts again. `UseForMedian` is Boolean: correction
-medians use the selected donors, and correction applies to all retained donors.
-
 The `final-nuclei` release already excludes low-quality nuclei. No additional
-cell/gene QC thresholds were used; scDenorm may remove cells whose recovery
-fails. The command below requires at least 40 cells per donor/cell type.
+cell/gene QC thresholds were used.
 
 ### 3. Run scBrainAge
 
