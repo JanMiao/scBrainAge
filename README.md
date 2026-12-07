@@ -33,7 +33,7 @@ Use trusted model files only.
 scbrainage run input.h5ad \
   --output-dir results \
   --cell-type-column author_cell_type \
-  --mapping examples/label_mapping.csv \
+  --mapping /path/to/label_mapping.csv \
   --age-model /path/to/EN_logCPM.pkl \
   --loess-model /path/to/EN_loess.pkl \
   --sample-column SampleID \
@@ -42,7 +42,7 @@ scbrainage run input.h5ad \
   --age-column Age
 ```
 
-### Run CellTypist and batch correction
+### Run CellTypist (annotate cell type) and batch correction
 
 ```bash
 scbrainage run input.h5ad \
@@ -54,12 +54,17 @@ scbrainage run input.h5ad \
   --sample-column SampleID \
   --gene-column gene_name \
   --region-column BrainDivision \
-  --region-mapping examples/region_mapping.csv \
+  --region-mapping /path/to/region_mapping.csv \
   --age-column Age \
   --median-subset-column UseForMedian \
   --min-cells 30 \
   --min-reference-samples 20
 ```
+
+The SEA-AD example below uses our custom CellTypist classifier,
+`allen2020_10x_major_celltype_celltypist_model.pkl`, trained on the Allen
+2020 human M1 10x reference with subclass labels grouped into major cell types.
+It is provided separately from the three age-model/reference files.
 
 Batch correction is optional. If `--batch-reference` is omitted, `run`
 predicts from the uncorrected pseudobulk logCPM.
@@ -71,36 +76,57 @@ estimate.
 
 ## Example: SEA-AD DFC
 
-We previously analyzed 1,357,145 nuclei from 80 SEA-AD DFC donors using
-[the streaming example](examples/seaad_streaming.py). It processes 5,000 cells
-at a time, then uses scBrainAge for TMM logCPM, batch correction, and prediction.
+Download DFC data, recover counts with scDenorm, then run scBrainAge for
+cell annotation, pseudobulk aggregation, batch correction, and age prediction.
 
-Use the prepared `SEAAD_DFC_RNAseq_final-nucleicount.Xonly.h5ad`, with
-scDenorm-recovered counts in `X`. The original SEA-AD file has log-normalized
-`X` and cannot be substituted directly. Model files must be provided separately.
-
-From the cloned repository:
+### 1. Download data
 
 ```bash
-python examples/seaad_streaming.py \
-  --input /path/to/SEAAD_DFC_RNAseq_final-nucleicount.Xonly.h5ad \
-  --output-dir seaad_results \
-  --min-cells 40 \
-  --celltypist-model /path/to/allen2020_10x_major_celltype_celltypist_model.pkl \
-  --age-model /path/to/EN_logCPM.pkl \
-  --loess-model /path/to/EN_loess.pkl \
-  --reference /path/to/training_reference.pkl
+aws s3 cp --no-sign-request s3://sea-ad-single-cell-profiling/PFC/RNAseq/SEAAD_DFC_RNAseq_final-nuclei.2026-06-22.h5ad .
 ```
 
-This example uses `Donor ID`, `Age at Death` (years), and at least 40 cells per
-donor/cell type. DFC maps to `Frontal`; Braak 0–II donors estimate the test
-median, and correction applies to all retained donors. These settings reproduce
-our confirmed analysis, rather than define controls for every SEA-AD study.
+### 2. Prepare scDenorm counts
 
-The recorded run retained **479 profiles**, matched all **11,871 model genes**,
-and produced `predictions_corrected.csv` and `predictions_uncorrected.csv`.
-See the [SEA-AD walkthrough](docs/seaad.md) for input preparation requirements,
-outputs, and the confirmed settings.
+Use scDenorm to recover counts from the downloaded file's log-normalized `X`
+and save the resulting AnnData as `seaad_counts.h5ad`, with recovered counts
+in `X`. This follows the previous analysis; do not substitute the `UMIs`
+layer or normalize the recovered counts again.
+
+In the resulting file's `obs`, add a Boolean `UseForMedian` column: `True`
+for `Braak 0`, `Braak I`, and `Braak II`, and `False` for the other stages.
+This selects donors for estimating correction medians; all retained donors
+receive the correction.
+
+The `final-nuclei` release already excludes low-quality nuclei. No additional
+cell/gene QC thresholds were used; scDenorm may remove cells whose recovery
+fails. The command below requires at least 40 cells per donor/cell type.
+
+### 3. Run scBrainAge
+
+Place the three model/reference files and the separate CellTypist classifier
+shown below in `models/`. Create the confirmed DFC → Frontal mapping and run:
+
+```bash
+printf 'source_region,target_region\nDFC,Frontal\n' > seaad_region_mapping.csv
+
+scbrainage run seaad_counts.h5ad \
+  --output-dir seaad_results \
+  --celltypist-model models/allen2020_10x_major_celltype_celltypist_model.pkl \
+  --age-model models/EN_logCPM.pkl \
+  --loess-model models/EN_loess.pkl \
+  --batch-reference models/training_reference.pkl \
+  --sample-column "Donor ID" \
+  --age-column "Age at Death" \
+  --median-subset-column UseForMedian \
+  --region-column "Brain Region" \
+  --region-mapping seaad_region_mapping.csv \
+  --min-cells 40
+```
+
+Predictions are written to `seaad_results/predictions.csv`. Gene alignment
+and TMM logCPM are handled by scBrainAge. The standard `run` workflow loads
+the full dataset into memory; this documentation revision has not rerun it
+on the full DFC dataset.
 
 ## Input
 
@@ -121,7 +147,7 @@ When using your own cell annotations, provide `--mapping` if their names differ
 from these labels; see the [cell-label mapping format](docs/usage.md#annotate).
 For brain-region names that differ from the training reference, use
 `--region-mapping`; see the [region mapping format](docs/usage.md#correct-batch).
-The example mapping files should be adapted to your annotations and regions.
+Adapt the mapping contents to your annotations and regions.
 
 ## Results
 
