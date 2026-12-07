@@ -120,8 +120,7 @@ unknown population,Others
 ```
 
 Targets must be one of the six canonical labels or `Others`. Unmapped and
-missing source labels become `Others`. See
-[`examples/label_mapping.csv`](../examples/label_mapping.csv).
+missing source labels become `Others`. Save the CSV above as your mapping file.
 
 If `--celltypist-gene-column` is omitted, the program selects the identifier
 set with the largest model overlap from `var_names`, `gene_name`,
@@ -139,7 +138,7 @@ scbrainage annotate input.h5ad \
 
 scbrainage annotate input.h5ad \
   --cell-type-column author_cell_type \
-  --mapping examples/label_mapping.csv \
+  --mapping /path/to/label_mapping.csv \
   --output annotated.h5ad
 ```
 
@@ -256,7 +255,7 @@ temporal cortex,Temporal
 ```
 
 Targets must match a region listed under [Training reference](#training-reference).
-See [`examples/region_mapping.csv`](../examples/region_mapping.csv).
+Save the CSV above as your region mapping file.
 
 The correction is calculated separately for each test region, cell type, and
 gene:
@@ -307,7 +306,7 @@ Corrected values are not clipped and may be negative.
 scbrainage correct-batch pseudobulk.h5ad \
   --reference /path/to/training_reference.pkl \
   --region-column BrainDivision \
-  --region-mapping examples/region_mapping.csv \
+  --region-mapping /path/to/region_mapping.csv \
   --age-column Age \
   --median-subset-column UseForMedian \
   --min-reference-samples 20 \
