@@ -6,7 +6,7 @@ lifespan clocks for six major brain cell types. Batch correction and model
 retraining are optional.
 
 <p align="center">
-  <img src="docs/images/workflow.png" alt="scBrainAge workflow" width="100%">
+  <img src="docs/workflow.png" alt="scBrainAge workflow" width="100%">
 </p>
 
 ## Installation
