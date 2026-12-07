@@ -107,7 +107,7 @@ Optional arguments:
 - `--mapping`: Use this when supplying your own annotations with
   `--cell-type-column` and their labels do not match the six scBrainAge labels.
   The file gives the explicit relationship between each source label and its
-  scBrainAge label (default: `None`). It is not used with `--celltypist-model`.
+  scBrainAge label (default: `None`). It cannot be combined with `--celltypist-model`.
 
 The mapping file must be CSV or TSV with `source_label` and `target_label`:
 
@@ -119,8 +119,11 @@ Microglia_macrophage,Microglia
 unknown population,Others
 ```
 
-Targets must be one of the six canonical labels or `Others`. Unmapped and
-missing source labels become `Others`. Save the CSV above as your mapping file.
+Targets must be one of the six canonical labels or `Others`. Without a
+mapping file, unknown or missing source labels cause an error. With a mapping
+file, explicit mappings are applied, existing canonical labels are retained,
+and remaining unknown or missing labels become `Others`. Save the CSV above
+as your mapping file.
 
 If `--celltypist-gene-column` is omitted, the program selects the identifier
 set with the largest model overlap from `var_names`, `gene_name`,
@@ -300,6 +303,10 @@ Reference matching follows these rules:
 5. If age is supplied, use training samples within the inclusive test age
    range. If too few remain, use all ages from the selected region.
 
+`--min-reference-samples` triggers these fallbacks; it does not guarantee that
+the final reference subset reaches that size. At least one reference profile
+must remain.
+
 Corrected values are not clipped and may be negative.
 
 ```bash
@@ -358,7 +365,9 @@ Without chronological age, the output contains sample ID, `cell_type`,
 
 LOESS values outside the fitted age range use the nearest endpoint. Metrics
 are calculated separately for each cell type and include `n_samples`,
-`Pearson_R`, `R2`, `MAE`, and `RMSE`.
+`Pearson_R`, `R2`, `MAE`, and `RMSE`. They compare `Age_pred` with chronological
+age, before LOESS age-bias calibration. If batch correction was enabled, the
+predictions already reflect that expression correction.
 
 Models created by `train` can contain fewer than six clocks. In that case,
 profiles without a trained clock are skipped with a warning.
@@ -398,7 +407,8 @@ scbrainage train --reference REFERENCE
 Required argument:
 
 - `--reference`: Trusted `training_reference.pkl` containing the common gene
-  order, sample metadata, and six cell-type logCPM matrices.
+  order, sample metadata, and cell-type logCPM matrices. The supplied reference
+  contains all six cell types; training skips absent entries.
 
 Optional arguments:
 
@@ -464,8 +474,9 @@ scbrainage train \
 The reference's complete `gene_name` list remains the TMM normalization gene
 space. The selected genes are stored separately as `feature_gene_name` and are
 selected inside each fitted pipeline. This keeps training and prediction
-normalization consistent. The generated `age_model.pkl` and `loess_model.pkl`
-can be passed directly to `pseudobulk`, `predict`, or `run`.
+normalization consistent. Use the generated `age_model.pkl` with `--age-model`
+for `pseudobulk`. For `predict` or `run`, supply both `age_model.pkl` via
+`--age-model` and `loess_model.pkl` via `--loess-model`.
 
 The output directory contains:
 
@@ -483,15 +494,31 @@ continues for the available clocks and prints a warning for each missing one.
 
 ## Training reference
 
-The training and batch-correction pickle contains:
+The supplied `training_reference.pkl` is a dictionary with eight top-level
+keys: `Astrocyte`, `Excitatory_neuron`, `Inhibitory_neuron`, `Microglia`, `OPC`,
+`Oligodendrocyte`, `gene_name`, and `metadata`.
 
-- `gene_name`: ordered, unique gene identifiers;
-- `metadata`: unique `SampleID` values with numeric `Age`, `DonorID`, and
-  `BrainDivision`;
-- one entry per canonical cell type containing `X` and `SampleID` arrays.
+- `gene_name`: ordered array of 11,871 unique gene names.
+- `metadata`: 1,310 rows with columns `SampleID`, `PMI`, `Sex`, `Age`,
+  `Dataset`, `BrainArea`, `BrainDivision`, `DonorID`, and `n_cells`.
+  `SampleID` is unique; `Age` is numeric. `DonorID` is an identifier for grouped
+  cross-validation, and `BrainDivision` identifies reference regions.
+- Each cell-type entry is a pandas DataFrame of sample-by-gene logCPM values.
+  Its index contains SampleID values matching metadata; its columns match
+  `gene_name`. Sample availability differs between cell types.
 
-Reference genes must match the pseudobulk gene set. Gene order is realigned
-internally.
+Training and batch correction also accept the legacy per-cell-type dictionary
+with `X` and `SampleID` arrays. DataFrame columns are validated and aligned by
+gene name; legacy array columns must follow `gene_name`. DataFrame indices
+must be nonmissing and unique.
+
+For batch correction, reference genes must match the pseudobulk gene set;
+the loader realigns their order. The default training metadata columns are
+`Age` and `DonorID`; custom columns can be selected with `--age-column` and
+`--group-column`.
+
+The supplied reference uses the corrected identifiers `Pineda2024` and
+`Wamsley2024` in `Dataset` and in the prefixes of `SampleID` and `DonorID`.
 
 The current reference contains the following brain regions:
 
@@ -566,23 +593,3 @@ and select the correct `--gene-column`.
 
 The lifespan model was serialized with scikit-learn 1.7.2, which is pinned in
 the package dependencies.
-
-
-### Training reference format
-
-`training_reference.pkl` retains the top-level `gene_name` and `metadata` keys.
-Each cell-type key may contain a pandas DataFrame with SampleID as its index
-and gene names as its columns, or the legacy dictionary containing `X` and
-`SampleID`. Training and batch correction align DataFrame columns to
-`gene_name`, rejecting duplicate or mismatched gene labels and missing or
-duplicate sample indices. Keep expression values numeric.
-
-The local reference migration was explicitly confirmed by the user:
-`Pineda2021` → `Pineda2024` and `Wamsley2023` → `Wamsley2024` in metadata
-`Dataset`, `SampleID`, `DonorID`, and all cell-type sample indices. ID changes
-apply only to the portion before the first underscore; suffixes are preserved.
-No categorical reference level was changed. Matrices retain float64 values,
-row order, and all 11,871 genes. See `reference-migration-validation.json` for
-full-data checks and actual-data numerical equivalence results. The one-time
-migration script is `scripts/migrate_reference_dataframe.py`; it refuses to
-rerun once the old Dataset labels are absent.

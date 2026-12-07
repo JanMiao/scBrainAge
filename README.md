@@ -66,8 +66,12 @@ The SEA-AD example below uses our custom CellTypist classifier,
 2020 human M1 10x reference with subclass labels grouped into major cell types.
 It is provided separately from the three age-model/reference files.
 
-Batch correction is optional. If `--batch-reference` is omitted, `run`
-predicts from the uncorrected pseudobulk logCPM.
+The annotation source and batch correction are independent choices: either
+annotation method can be used with or without batch correction. To disable
+correction in the second example, omit `--batch-reference` together with
+`--median-subset-column`, `--region-column`, `--region-mapping`, and
+`--min-reference-samples`. The program then predicts from uncorrected
+pseudobulk logCPM.
 
 In this example, `UseForMedian` is a Boolean sample-level column. Set it to
 `True` for control or normal samples used to estimate the test-data median and
@@ -81,21 +85,32 @@ cell annotation, pseudobulk aggregation, batch correction, and age prediction.
 
 ### 1. Download data
 
+The download command requires the AWS CLI. scDenorm must be installed
+separately from scBrainAge for the preparation step.
+
 ```bash
 aws s3 cp --no-sign-request s3://sea-ad-single-cell-profiling/PFC/RNAseq/SEAAD_DFC_RNAseq_final-nuclei.2026-06-22.h5ad .
 ```
 
 ### 2. Prepare scDenorm counts
 
-Use scDenorm to recover counts from the downloaded file's log-normalized `X`
-and save the resulting AnnData as `seaad_counts.h5ad`, with recovered counts
-in `X`. This follows the previous analysis; do not substitute the `UMIs`
-layer or normalize the recovered counts again.
+With scDenorm installed, run the following Python code to recover counts
+from log-normalized `X`, select Braak 0/I/II donors for correction-median
+estimation, and save the input for the next command:
 
-In the resulting file's `obs`, add a Boolean `UseForMedian` column: `True`
-for `Braak 0`, `Braak I`, and `Braak II`, and `False` for the other stages.
-This selects donors for estimating correction medians; all retained donors
-receive the correction.
+```python
+from scDenorm.denorm import scdenorm
+
+adata = scdenorm("SEAAD_DFC_RNAseq_final-nuclei.2026-06-22.h5ad", verbose=1)
+adata.obs["UseForMedian"] = adata.obs["Braak"].isin(
+    ["Braak 0", "Braak I", "Braak II"]
+)
+adata.write_h5ad("seaad_counts.h5ad", compression="gzip")
+```
+
+Recovered counts are stored in `X`; do not substitute the `UMIs` layer or
+normalize the recovered counts again. `UseForMedian` is Boolean: correction
+medians use the selected donors, and correction applies to all retained donors.
 
 The `final-nuclei` release already excludes low-quality nuclei. No additional
 cell/gene QC thresholds were used; scDenorm may remove cells whose recovery
@@ -132,7 +147,7 @@ on the full DFC dataset.
 
 Provide an `.h5ad` file with:
 
-- Raw read or UMI counts in `adata.X` (cells × genes).
+- Raw read/UMI counts or scDenorm-recovered counts in `adata.X` (cells × genes).
 - Sample IDs in `adata.obs` (default column: `SampleID`).
 - Gene identifiers in `adata.var_names`, or a column selected by `--gene-column`.
 
@@ -140,8 +155,9 @@ Age is optional. Provide `--age-column` to calculate age differences and
 prediction metrics. Sample-level metadata must be consistent within each sample.
 
 The six cell types are `Astrocyte`, `Excitatory_neuron`, `Inhibitory_neuron`,
-`Microglia`, `OPC`, and `Oligodendrocyte`. Other populations are assigned to
-`Others` and excluded from age prediction.
+`Microglia`, `OPC`, and `Oligodendrocyte`. CellTypist predictions outside these
+classes become `Others` and are excluded from age prediction. With existing
+annotations, unknown or missing labels require a mapping file.
 
 When using your own cell annotations, provide `--mapping` if their names differ
 from these labels; see the [cell-label mapping format](docs/usage.md#annotate).
@@ -162,7 +178,8 @@ The `run` command writes results to `--output-dir`:
 | `metrics.csv` | Per-cell-type R, R², MAE, and RMSE; requires `--age-column` |
 
 Batch correction also produces `corrected.h5ad`, `batch_offsets.csv`, and
-`batch_correction_summary.csv`. See the [user guide](docs/usage.md#output-files)
+`batch_correction_summary.csv`; `predictions.csv` then contains predictions
+from the corrected expression. See the [user guide](docs/usage.md#output-files)
 for output details and [prediction column definitions](docs/usage.md#predict).
 
 ## Commands
